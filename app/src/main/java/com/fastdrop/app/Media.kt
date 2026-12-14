@@ -13,6 +13,8 @@ enum class MediaKind { IMAGE, VIDEO, AUDIO }
 class MediaItem(
     val id: Long, val uri: Uri, val name: String, val size: Long, val mime: String,
     val dateMs: Long, val durationMs: Long, val kind: MediaKind, val bucket: String?,
+    /** Folder (photos, videos) or album (music) id, for the picker's album strip. 0 when unknown. */
+    val bucketId: Long = 0L,
 )
 
 /** Reads photos, videos and music from MediaStore, and knows which permissions that needs. */
@@ -80,9 +82,9 @@ object Media {
         @Suppress("DEPRECATION")
         if (Build.VERSION.SDK_INT < 29) cols += MediaStore.MediaColumns.DATA
         when (kind) {
-            MediaKind.IMAGE -> { cols += MediaStore.Images.Media.DATE_TAKEN; cols += MediaStore.Images.Media.BUCKET_DISPLAY_NAME }
-            MediaKind.VIDEO -> { cols += MediaStore.Video.Media.DATE_TAKEN; cols += MediaStore.Video.Media.BUCKET_DISPLAY_NAME; cols += MediaStore.Video.Media.DURATION }
-            MediaKind.AUDIO -> { cols += MediaStore.Audio.Media.ALBUM; cols += MediaStore.Audio.Media.DURATION }
+            MediaKind.IMAGE -> { cols += MediaStore.Images.Media.DATE_TAKEN; cols += MediaStore.Images.Media.BUCKET_DISPLAY_NAME; cols += MediaStore.Images.Media.BUCKET_ID }
+            MediaKind.VIDEO -> { cols += MediaStore.Video.Media.DATE_TAKEN; cols += MediaStore.Video.Media.BUCKET_DISPLAY_NAME; cols += MediaStore.Video.Media.BUCKET_ID; cols += MediaStore.Video.Media.DURATION }
+            MediaKind.AUDIO -> { cols += MediaStore.Audio.Media.ALBUM; cols += MediaStore.Audio.Media.ALBUM_ID; cols += MediaStore.Audio.Media.DURATION }
         }
         var selection = "${MediaStore.MediaColumns.SIZE} > 0"
         if (kind == MediaKind.AUDIO) {
@@ -114,6 +116,11 @@ object Media {
                     MediaKind.VIDEO -> c.getColumnIndex(MediaStore.Video.Media.BUCKET_DISPLAY_NAME)
                     MediaKind.AUDIO -> c.getColumnIndex(MediaStore.Audio.Media.ALBUM)
                 }
+                val iBucketId = when (kind) {
+                    MediaKind.IMAGE -> c.getColumnIndex(MediaStore.Images.Media.BUCKET_ID)
+                    MediaKind.VIDEO -> c.getColumnIndex(MediaStore.Video.Media.BUCKET_ID)
+                    MediaKind.AUDIO -> c.getColumnIndex(MediaStore.Audio.Media.ALBUM_ID)
+                }
                 val iDur = when (kind) {
                     MediaKind.IMAGE -> -1
                     MediaKind.VIDEO -> c.getColumnIndex(MediaStore.Video.Media.DURATION)
@@ -139,6 +146,7 @@ object Media {
                         durationMs = if (iDur >= 0) c.getLong(iDur) else 0L,
                         kind = kind,
                         bucket = if (iBucket >= 0) c.getString(iBucket) else null,
+                        bucketId = if (iBucketId >= 0 && !c.isNull(iBucketId)) c.getLong(iBucketId) else 0L,
                     )
                 }
             }

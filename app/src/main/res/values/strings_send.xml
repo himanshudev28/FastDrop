@@ -78,6 +78,13 @@
     <string name="pick_title">Choose what to send</string>
     <string name="pick_select_all">Select all</string>
     <string name="pick_clear_all">Clear all</string>
+    <!-- Album strip above Photos, Videos and Music: "All · 1,234", "Camera · 812". -->
+    <string name="pick_album_all">All</string>
+    <string name="pick_album_other">Other</string>
+    <string name="pick_album_label">%1$s · %2$s</string>
+    <string name="pick_gallery">Gallery</string>
+    <string name="pick_gallery_desc">Pick from your gallery</string>
+    <string name="pick_gallery_none">No gallery app found</string>
     <string name="pick_send">Send</string>
     <string name="pick_preparing">Preparing…</string>
     <string name="pick_n_selected">%1$d selected</string>

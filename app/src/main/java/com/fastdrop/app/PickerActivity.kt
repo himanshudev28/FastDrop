@@ -45,6 +45,7 @@ class PickerActivity : Activity() {
         private const val REQ_FILES = 1
         private const val REQ_FOLDER = 2
         private const val REQ_BROWSER = 3
+        private const val REQ_GALLERY = 4
         private const val REQ_BROWSER_PERMS = 10
         private const val REQ_MEDIA = 20       // + MediaKind ordinal
         private const val MAX_PERSISTED = 100
@@ -79,6 +80,11 @@ class PickerActivity : Activity() {
 
     private val picks = LinkedHashMap<String, Pick>()
     private val mediaItems = HashMap<MediaKind, List<MediaItem>>()
+    /** The album chosen in each media tab's strip; absent means All. */
+    private val albumSel = HashMap<MediaKind, Long>()
+    /** What each media tab shows: [mediaItems] narrowed to the chosen album. */
+    private val shownItems = HashMap<MediaKind, List<MediaItem>>()
+    private val albumHolders = HashMap<MediaKind, FrameLayout>()
     private val loadGen = HashMap<MediaKind, Int>()
     private val lastAccess = HashMap<MediaKind, Media.Access>()
     private val denied = HashSet<MediaKind>()
@@ -363,8 +369,8 @@ class PickerActivity : Activity() {
             PickerViews.styleList(this, list)
             linkBar(list)
             val px = dp(96)
-            val ad = RowsAdapter(this, { mediaItems[kind]?.size ?: 0 }) { h, i ->
-                val m = mediaItems[kind]!![i]
+            val ad = RowsAdapter(this, { shown(kind).size }) { h, i ->
+                val m = shown(kind)[i]
                 Thumbs.media(h.iv, m, px)
                 h.title.text = m.name.substringBeforeLast('.')
                 val parts = ArrayList<String>()
@@ -377,12 +383,12 @@ class PickerActivity : Activity() {
             }
             list.adapter = ad
             list.setOnItemClickListener { _, v, pos, _ ->
-                val m = mediaItems[kind]?.getOrNull(pos) ?: return@setOnItemClickListener
+                val m = shown(kind).getOrNull(pos) ?: return@setOnItemClickListener
                 toggle(pickOf(m))
                 (v.tag as? PickerViews.RowHolder)?.check?.set(isPicked(m), true)
                 Ui.haptic(v)
             }
-            pane = PickPane(this, list, ad, null, inset)
+            pane = PickPane(this, list, ad, albumHolder(kind), inset)
         } else {
             val tv = Ui.tv(this)
             val cols = when { tv -> 6; Ui.wide(this) -> 5; else -> 3 }
@@ -403,19 +409,178 @@ class PickerActivity : Activity() {
                 isVerticalScrollBarEnabled = false
             }
             linkBar(grid)
-            val ad = GridAdapter(this, { mediaItems[kind] }, kind == MediaKind.VIDEO, px, ::isPicked)
+            val ad = GridAdapter(this, { shown(kind) }, kind == MediaKind.VIDEO, px, ::isPicked)
             grid.adapter = ad
             grid.setOnItemClickListener { _, v, pos, _ ->
-                val m = mediaItems[kind]?.getOrNull(pos) ?: return@setOnItemClickListener
+                val m = shown(kind).getOrNull(pos) ?: return@setOnItemClickListener
                 toggle(pickOf(m))
                 (v.tag as? Cell)?.let { PickerViews.bindCell(it, isPicked(m), true) }
                 Ui.haptic(v)
             }
-            pane = PickPane(this, grid, ad, null, inset)
+            pane = PickPane(this, grid, ad, albumHolder(kind), inset)
         }
         panes[tab] = pane
         loadMedia(kind, pane)
         return pane.view
+    }
+
+    // ---------- albums ----------
+
+    private fun shown(kind: MediaKind): List<MediaItem> = shownItems[kind] ?: mediaItems[kind] ?: emptyList()
+
+    /**
+     * Sits above a media list: the album strip ([rebuildAlbums] fills it once the media has loaded)
+     * and, for photos and videos on a phone, a Gallery button at its end.
+     */
+    private fun albumHolder(kind: MediaKind): View {
+        val strip = FrameLayout(this).apply { visibility = View.GONE }
+        albumHolders[kind] = strip
+        if (kind == MediaKind.AUDIO || Ui.tv(this)) return strip
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        row.addView(strip, LinearLayout.LayoutParams(0, -2, 1f))
+        // Keeps the button at the end when the strip is hidden (one album, or no permission).
+        row.addView(View(this), LinearLayout.LayoutParams(0, 0, 0.0001f))
+        val btn = Ui.quietButton(this, getString(R.string.pick_gallery)) { openGallery(kind) }
+        btn.contentDescription = getString(R.string.pick_gallery_desc)
+        row.addView(btn, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = Ui.gutter(this@PickerActivity) - dp(12) })
+        return row
+    }
+
+    // ---------- gallery (system photo picker or a gallery app) ----------
+
+    /**
+     * Android 13+: the system photo picker (albums, search, cloud photos; no permission needed; its
+     * URIs stay readable until the app stops, so the transfer service can read them later).
+     * Older: ACTION_OPEN_DOCUMENT for images or videos (album folders, gallery providers), whose grants
+     * can be persisted. ACTION_GET_CONTENT only as a last resort: its grant dies with this screen.
+     */
+    @Suppress("DEPRECATION")
+    private fun openGallery(kind: MediaKind) {
+        val mime = if (kind == MediaKind.VIDEO) "video/*" else "image/*"
+        if (Build.VERSION.SDK_INT >= 33) {
+            try {
+                startActivityForResult(Intent(android.provider.MediaStore.ACTION_PICK_IMAGES).apply {
+                    type = mime
+                    putExtra(android.provider.MediaStore.EXTRA_PICK_IMAGES_MAX, android.provider.MediaStore.getPickImagesMaxLimit())
+                }, REQ_GALLERY)
+                return
+            } catch (_: Exception) { }
+        }
+        for (action in listOf(Intent.ACTION_OPEN_DOCUMENT, Intent.ACTION_GET_CONTENT)) {
+            try {
+                startActivityForResult(Intent(action).apply {
+                    type = mime
+                    addCategory(Intent.CATEGORY_OPENABLE)
+                    putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+                }, REQ_GALLERY)
+                return
+            } catch (_: Exception) { }
+        }
+        toast(getString(R.string.pick_gallery_none), 2)
+    }
+
+    /** content://media/picker/<user>/... from the system photo picker. */
+    private fun isPickerUri(u: Uri) = u.authority == "media" && "picker" == u.pathSegments.firstOrNull()
+
+
+    /**
+     * A gallery result that is a photo or video already in our grid (picker or MediaStore URI with
+     * a local id) becomes that grid item, so it shows ticked and is never sent twice.
+     */
+    private fun localMedia(u: Uri, byId: Map<Long, MediaItem>): MediaItem? {
+        if (u.authority != "media") return null
+        val segs = u.pathSegments
+        // Picker URIs carry the profile (content://media/picker/<user>/...): a work-profile item
+        // shares ids with personal ones, so only this profile's items may match.
+        val me = (android.os.Process.myUid() / 100000).toString()
+        val local = segs.firstOrNull() == "external" ||
+            (segs.firstOrNull() == "picker" && segs.getOrNull(1) == me && "com.android.providers.media.photopicker" in segs)
+        if (!local) return null
+        return u.lastPathSegment?.toLongOrNull()?.let { byId[it] }
+    }
+
+    /**
+     * Gallery picks made before the grid could see them (no permission yet) become grid picks once
+     * it loads, so the same photo can't be selected twice. True when any changed.
+     */
+    private fun adoptGalleryPicks(list: List<MediaItem>): Boolean {
+        val old = picks.values.filter { it.key.startsWith("u:") && it.thumbUri?.authority == "media" }
+        if (old.isEmpty()) return false
+        val byId = list.associateBy { it.id }
+        var changed = false
+        for (p in old) {
+            val m = localMedia(p.thumbUri!!, byId) ?: continue
+            picks.remove(p.key)
+            val q = pickOf(m)
+            picks[q.key] = q
+            changed = true
+        }
+        return changed
+    }
+
+    private fun urisOf(data: Intent): List<Uri> {
+        val uris = ArrayList<Uri>()
+        data.clipData?.let { c -> for (i in 0 until c.itemCount) c.getItemAt(i).uri?.let { uris.add(it) } }
+        if (uris.isEmpty()) data.data?.let { uris.add(it) }
+        return uris
+    }
+
+    private class Album(val id: Long, val name: String, val count: Int)
+
+    /** Folders (photos, videos) or albums (music), largest first. */
+    private fun albumsOf(list: List<MediaItem>): List<Album> {
+        val names = LinkedHashMap<Long, String?>()
+        val counts = HashMap<Long, Int>()
+        for (m in list) {
+            counts[m.bucketId] = (counts[m.bucketId] ?: 0) + 1
+            if (names[m.bucketId].isNullOrBlank()) names[m.bucketId] = m.bucket
+        }
+        val other = getString(R.string.pick_album_other)
+        return names.map { (id, n) ->
+            Album(id, n?.takeIf { it.isNotBlank() && it != "<unknown>" } ?: other, counts[id] ?: 0)
+        }.sortedWith(compareByDescending<Album> { it.count }.thenBy { it.name.lowercase() })
+    }
+
+    /** Rebuilds the strip after a load: All plus each album. Hidden when there is only one album. */
+    private fun rebuildAlbums(kind: MediaKind) {
+        val holder = albumHolders[kind] ?: return
+        val hadFocus = holder.hasFocus()
+        holder.removeAllViews()
+        val list = mediaItems[kind].orEmpty()
+        val albums = albumsOf(list)
+        val sel = albumSel[kind]
+        if (sel != null && albums.none { it.id == sel }) albumSel.remove(kind)
+        if (albums.size < 2) {
+            albumSel.remove(kind)
+            holder.visibility = View.GONE
+            applyAlbum(kind)
+            if (hadFocus) paneFor(kind)?.list?.requestFocus()
+            return
+        }
+        val job = defs.firstOrNull { it.id == kindTab(kind) }?.job
+        val nf = java.text.NumberFormat.getIntegerInstance()
+        val labels = ArrayList<Pair<String, Job?>>()
+        labels += getString(R.string.pick_album_label, getString(R.string.pick_album_all), nf.format(list.size)) to job
+        for (a in albums) labels += getString(R.string.pick_album_label, a.name, nf.format(a.count)) to job
+        val start = albumSel[kind]?.let { id -> albums.indexOfFirst { it.id == id } + 1 } ?: 0
+        val strip = Ui.tabs(this, labels, start) { i ->
+            if (i == 0) albumSel.remove(kind) else albumSel[kind] = albums[i - 1].id
+            applyAlbum(kind)
+            paneFor(kind)?.list?.setSelection(0)
+        }
+        holder.addView(strip, FrameLayout.LayoutParams(-1, -2))
+        holder.visibility = View.VISIBLE
+        applyAlbum(kind)
+        if (hadFocus) strip.views.getOrNull(start)?.requestFocus()
+    }
+
+    /** Narrows the tab to the chosen album. Selections in other albums are kept. */
+    private fun applyAlbum(kind: MediaKind) {
+        val all = mediaItems[kind].orEmpty()
+        val id = albumSel[kind]
+        shownItems[kind] = if (id == null) all else all.filter { it.bucketId == id }
+        paneFor(kind)?.adapter?.notifyDataSetChanged()
+        refreshSelectAll()
     }
 
     private fun pickOf(m: MediaItem) = Pick("m:${m.uri}", KIND_MEDIA, m.name, 1, m.size, m.name, m.uri,
@@ -427,6 +592,7 @@ class PickerActivity : Activity() {
         val icon = when (kind) { MediaKind.IMAGE -> R.drawable.ic_photo; MediaKind.VIDEO -> R.drawable.ic_video; MediaKind.AUDIO -> R.drawable.ic_music }
         if (acc == Media.Access.NONE) {
             mediaItems[kind] = emptyList()
+            rebuildAlbums(kind)
             pane.adapter.notifyDataSetChanged()
             val settings = kind in denied && Build.VERSION.SDK_INT >= 23 &&
                 Media.permissions(kind).firstOrNull()?.let { !shouldShowRequestPermissionRationale(it) } == true
@@ -454,6 +620,8 @@ class PickerActivity : Activity() {
             runOnUiThread {
                 if (isDestroyed || loadGen[kind] != gen) return@runOnUiThread
                 mediaItems[kind] = list
+                if (adoptGalleryPicks(list)) onPicksChanged()
+                rebuildAlbums(kind)
                 pane.adapter.notifyDataSetChanged()
                 if (list.isEmpty()) {
                     val (t, m) = when (kind) {
@@ -733,11 +901,26 @@ class PickerActivity : Activity() {
         super.onActivityResult(requestCode, resultCode, data)
         if (resultCode != RESULT_OK || data == null) return
         when (requestCode) {
+            REQ_GALLERY -> {
+                val uris = urisOf(data)
+                val batch = uris.mapTo(HashSet()) { it.toString() }
+                // Picker URIs need no persisted grant; persisting would only use up the app's quota.
+                for (u in uris) if (!isPickerUri(u)) persist(u, data, batch)
+                val byId = HashMap<Long, MediaItem>()
+                for (k in listOf(MediaKind.IMAGE, MediaKind.VIDEO)) mediaItems[k]?.forEach { byId[it.id] = it }
+                addFromWorker(after = {
+                    paneFor(MediaKind.IMAGE)?.adapter?.notifyDataSetChanged()
+                    paneFor(MediaKind.VIDEO)?.adapter?.notifyDataSetChanged()
+                }) { uris.mapNotNull { u ->
+                    localMedia(u, byId)?.let { pickOf(it) } ?: Storage.itemFromUri(this, u)?.let { item ->
+                        Pick("u:$u", KIND_FILE, item.name.substringAfterLast('/'), 1, item.size, item.name, u, { listOf(item) })
+                    }
+                }.distinctBy { it.key } }
+            }
             REQ_FILES -> {
-                val uris = ArrayList<Uri>()
-                data.clipData?.let { c -> for (i in 0 until c.itemCount) c.getItemAt(i).uri?.let { uris.add(it) } }
-                if (uris.isEmpty()) data.data?.let { uris.add(it) }
-                for (u in uris) persist(u, data)
+                val uris = urisOf(data)
+                val batch = uris.mapTo(HashSet()) { it.toString() }
+                for (u in uris) persist(u, data, batch)
                 addFromWorker { uris.mapNotNull { u ->
                     Storage.itemFromUri(this, u)?.let { item ->
                         Pick("u:$u", KIND_FILE, item.name.substringAfterLast('/'), 1, item.size, item.name, u, { listOf(item) })
@@ -769,7 +952,7 @@ class PickerActivity : Activity() {
     }
 
     /** Keeps read access after this screen closes (grants on a result die with the activity). */
-    private fun persist(uri: Uri, data: Intent) {
+    private fun persist(uri: Uri, data: Intent, batch: Set<String> = emptySet()) {
         if (uri.scheme != "content") return
         try {
             val flags = data.flags and (Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
@@ -779,7 +962,9 @@ class PickerActivity : Activity() {
                 // Drop the oldest grants that are not part of the current selection.
                 val inUse = picks.keys
                 old.sortedBy { it.persistedTime }.take(old.size - MAX_PERSISTED + 10).forEach { p ->
-                    if (inUse.none { k -> k.endsWith(p.uri.toString()) }) {
+                    val us = p.uri.toString()
+                    // Never drop a grant from the batch being added right now.
+                    if (us !in batch && inUse.none { k -> k.endsWith(us) }) {
                         try { contentResolver.releasePersistableUriPermission(p.uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) { }
                     }
                 }
@@ -789,7 +974,7 @@ class PickerActivity : Activity() {
         }
     }
 
-    private fun addFromWorker(work: () -> List<Pick>) {
+    private fun addFromWorker(after: () -> Unit = {}, work: () -> List<Pick>) {
         setFilesBusy(1)
         thread(name = "picker-prepare") {
             val list = try { work() } catch (_: Exception) { emptyList() }
@@ -803,6 +988,7 @@ class PickerActivity : Activity() {
                     val n = list.sumOf { it.count }
                     toast(resources.getQuantityString(R.plurals.pick_added, n, n), 1)
                     onPicksChanged()
+                    after()
                 }
             }
         }
@@ -837,13 +1023,13 @@ class PickerActivity : Activity() {
         bar.updateLine(if (n > 0) getString(R.string.pick_n_selected, n) else "", if (n > 0) Io.bytes(size) else "", n > 0, animate)
     }
 
-    /** What "Select all" covers on the current tab. */
+    /** What "Select all" covers on the current tab: on a media tab, only the chosen album. */
     private fun visiblePicks(): List<Pick> {
         val id = defs.getOrNull(cur)?.id ?: return emptyList()
         return when (id) {
             TAB_APPS -> apps.map { pickOf(it) }
             TAB_FILES, TAB_TEXT -> emptyList()
-            else -> (tabKind(id)?.let { mediaItems[it] } ?: emptyList()).map { pickOf(it) }
+            else -> (tabKind(id)?.let { shown(it) } ?: emptyList()).map { pickOf(it) }
         }
     }
 
@@ -852,7 +1038,7 @@ class PickerActivity : Activity() {
         val id = defs.getOrNull(cur)?.id
         if (id == null || id == TAB_FILES || id == TAB_TEXT) { selectAllBtn.visibility = View.GONE; return }
         val kind = tabKind(id)
-        val list = kind?.let { mediaItems[it] }
+        val list = kind?.let { shown(it) }
         val count = if (id == TAB_APPS) apps.size else list?.size ?: 0
         if (count == 0) { selectAllBtn.visibility = View.GONE; return }
         selectAllBtn.visibility = View.VISIBLE
@@ -888,6 +1074,7 @@ class PickerActivity : Activity() {
             finish()
             return
         }
+        if (filesBusy > 0) { toast(getString(R.string.pick_reading_files), 2); return }
         if (picks.isEmpty()) return
         finishing = true
         bar.setBusy(true)
