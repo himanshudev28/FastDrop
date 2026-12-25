@@ -5,8 +5,6 @@ import SwiftUI
 struct TransferCard: View {
     @Environment(AppModel.self) private var model
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-    @Environment(\.colorScheme) private var scheme
 
     private enum Phase: Equatable { case pending, running, done, failed, cancelled }
 
@@ -84,10 +82,7 @@ struct TransferCard: View {
         }
         .padding(18)
         .frame(maxWidth: 620)
-        .background(surface)
-        .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous)
-            .strokeBorder(scheme == .dark ? Color.white.opacity(0.08) : Color.black.opacity(0.06), lineWidth: 1))
-        .shadow(color: .black.opacity(0.18), radius: 18, y: 8)
+        .card(radius: Surface.overlayRadius, elevation: .floating)
         .animation(Motion.pop(reduceMotion), value: phase)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("\(title). \(subtitle)")
@@ -124,12 +119,6 @@ struct TransferCard: View {
             }
         }
         .frame(maxHeight: 132)
-    }
-
-    @ViewBuilder private var surface: some View {
-        let shape = RoundedRectangle(cornerRadius: 24, style: .continuous)
-        if reduceTransparency { shape.fill(Color(nsColor: .windowBackgroundColor)) }
-        else { shape.fill(.regularMaterial) }
     }
 
     // MARK: ring

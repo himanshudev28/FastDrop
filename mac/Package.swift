@@ -29,6 +29,7 @@ let package = Package(
                 .linkedFramework("UniformTypeIdentifiers"),
                 .linkedFramework("AVFoundation"),
                 .linkedFramework("Vision"),
+                .linkedFramework("QuickLookThumbnailing"),
             ]
         ),
 
@@ -37,5 +38,7 @@ let package = Package(
 
         // Spec test vectors (swift-testing). `swift test` — falls back to `fastdrop-cli selftest` if unavailable.
         .testTarget(name: "FastDropCoreTests", dependencies: ["FastDropCore"], swiftSettings: swift5),
+        // App logic that would fail silently: radar placement, the clipboard button, temp files.
+        .testTarget(name: "FastDropTests", dependencies: ["FastDrop", "FastDropCore"], swiftSettings: swift5),
     ]
 )

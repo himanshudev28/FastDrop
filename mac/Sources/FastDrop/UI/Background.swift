@@ -1,20 +1,23 @@
 import SwiftUI
 
-/// Window backdrop: the system background with a few slowly drifting color glows.
+/// Window backdrop: a cool base with two soft, still glows in the mood's colours.
 struct AmbientBackground: View {
     let mood: Mood
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-    /// Ambient drift is decoration: stop it while the window isn't in front.
-    @Environment(\.controlActiveState) private var activeState
 
     var body: some View {
         ZStack {
-            Color(nsColor: .windowBackgroundColor)
+            Surface.window
             if !reduceTransparency {
-                TimelineView(.animation(minimumInterval: 1.0 / 10.0, paused: reduceMotion || activeState == .inactive)) { ctx in
-                    blobs(t: reduceMotion ? 0 : ctx.date.timeIntervalSinceReferenceDate)
+                GeometryReader { geo in
+                    let radius = max(geo.size.width, geo.size.height) * 0.6
+                    let strength = scheme == .dark ? 0.17 : 0.13
+                    glow(mood.colors[0], strength, radius: radius)
+                        .position(x: geo.size.width * 0.42, y: geo.size.height * 0.26)
+                    glow(mood.colors[1], strength * 0.85, radius: radius * 0.8)
+                        .position(x: geo.size.width * 0.82, y: geo.size.height * 0.62)
                 }
                 .transition(.opacity)
             }
@@ -24,28 +27,7 @@ struct AmbientBackground: View {
         .accessibilityHidden(true)
     }
 
-    private func blobs(t: Double) -> some View {
-        let opacity = scheme == .dark ? 0.22 : 0.12
-        let c = mood.colors
-        let a = c[0], b = c.count > 1 ? c[1] : c[0]
-        return GeometryReader { geo in
-            let w = geo.size.width, h = geo.size.height
-            let r = max(w, h) * 0.6
-            ZStack {
-                blob(a, radius: r, opacity: opacity)
-                    .position(x: w * (0.22 + 0.06 * sin(t * 2 * .pi / 22)),
-                              y: h * (0.18 + 0.05 * cos(t * 2 * .pi / 26)))
-                blob(b, radius: r * 0.9, opacity: opacity)
-                    .position(x: w * (0.82 + 0.05 * cos(t * 2 * .pi / 24)),
-                              y: h * (0.78 + 0.06 * sin(t * 2 * .pi / 20)))
-                blob(Palette.webB, radius: r * 0.7, opacity: opacity * 0.5)
-                    .position(x: w * (0.7 + 0.06 * sin(t * 2 * .pi / 30)),
-                              y: h * (0.1 + 0.05 * cos(t * 2 * .pi / 18)))
-            }
-        }
-    }
-
-    private func blob(_ color: Color, radius: CGFloat, opacity: Double) -> some View {
+    private func glow(_ color: Color, _ opacity: Double, radius: CGFloat) -> some View {
         Circle()
             .fill(RadialGradient(colors: [color.opacity(opacity), color.opacity(0)],
                                  center: .center, startRadius: 0, endRadius: radius))

@@ -1,7 +1,7 @@
 import FastDropCore
 import SwiftUI
 
-/// AirDrop-style radar: This Mac in the middle, nearby devices on an elliptical orbit.
+/// The stage: nearby devices above, This Mac at the bottom with calm radar rings around it.
 struct RadarStage: View {
     let mood: Mood
     @Environment(AppModel.self) private var model
@@ -9,7 +9,10 @@ struct RadarStage: View {
     /// Idle radar motion pauses while the window is in the background (keeps CPU near zero),
     /// but keeps running during a transfer, where it shows activity.
     @Environment(\.controlActiveState) private var activeState
-    private var animate: Bool { !reduceMotion && (activeState != .inactive || model.isBusy) }
+    private var animation: StageMotion {
+        StageMotion(reduceMotion: reduceMotion, windowActive: activeState != .inactive, busy: model.isBusy,
+                    scanning: model.scanning, searching: model.devices.isEmpty)
+    }
 
     var body: some View {
         GeometryReader { geo in
@@ -17,60 +20,89 @@ struct RadarStage: View {
         }
     }
 
-    private func position(index i: Int, count n: Int, center: CGPoint, rx: CGFloat, ry: CGFloat) -> CGPoint {
-        let degrees: Double = -90.0 + 30.0 + 360.0 * Double(i) / Double(max(n, 1))
-        let angle = degrees * Double.pi / 180
-        return CGPoint(x: center.x + rx * CGFloat(cos(angle)), y: center.y + ry * CGFloat(sin(angle)))
-    }
-
     private func stage(size: CGSize) -> some View {
-        let center = CGPoint(x: size.width / 2, y: size.height / 2)
-        let rx = min(size.width * 0.36, size.height * 0.52)
-        let ry = size.height * 0.34
         let devices = model.devices
-        let scale: CGFloat = devices.count > 8 ? 0.82 : 1
-        let orbY = center.y + (devices.isEmpty ? 56 : 28)
+        let layout = RadarLayout.layout(count: devices.count, in: size)
+        let mac = RadarLayout.macCenter(in: size)
 
-        return ZStack {
-            rings(center: center, rx: rx, ry: ry)
-            ForEach(Array(devices.enumerated()), id: \.element.id) { i, peer in
-                let p = position(index: i, count: devices.count, center: center, rx: rx, ry: ry)
-                // .position makes the row fill the stage, so anchor the pop-in scale at the bubble itself.
-                let anchor = UnitPoint(x: p.x / max(size.width, 1), y: p.y / max(size.height, 1))
-                DeviceBubble(peer: peer, scale: scale)
-                    .position(p)
-                    .transition(reduceMotion ? .opacity : .scale(scale: 0.3, anchor: anchor).combined(with: .opacity))
+        return ZStack(alignment: .top) {
+            if layout.scrolls {
+                grid(devices, scale: layout.scale)
+                    .frame(height: max(0, size.height - RadarLayout.reserved))
+            } else {
+                ZStack {
+                    ForEach(Array(zip(devices, layout.positions)), id: \.0.id) { peer, p in
+                        // .position makes the row fill the stage, so anchor the pop-in scale at the bubble itself.
+                        let anchor = UnitPoint(x: p.x / max(size.width, 1), y: p.y / max(size.height, 1))
+                        DeviceBubble(peer: peer, scale: layout.scale)
+                            .position(p)
+                            .transition(reduceMotion ? .opacity : .scale(scale: 0.3, anchor: anchor).combined(with: .opacity))
+                    }
+                }
             }
-            orbAndEmpty.position(x: center.x, y: orbY)
+            if devices.isEmpty {
+                emptyState
+                    .anchorPreference(key: EmptyHelpBounds.self, value: .bounds) { $0 }
+                    .frame(width: size.width, height: max(0, size.height - RadarLayout.reserved))
+                    .transition(reduceMotion ? .opacity : .scale(scale: 0.95).combined(with: .opacity))
+            }
+            thisMac.position(mac)
+        }
+        .frame(width: size.width, height: size.height)
+        // The rings sit behind everything, faded out under the empty-state help and towards the dock.
+        .backgroundPreferenceValue(EmptyHelpBounds.self) { help in
+            GeometryReader { proxy in
+                rings(origin: CGPoint(x: mac.x, y: mac.y - 17))
+                    .mask { ringMask(hole: devices.isEmpty ? help.map { proxy[$0] } : nil) }
+                    .mask {
+                        LinearGradient(stops: [.init(color: .black, location: 0),
+                                               .init(color: .black, location: max(0, (mac.y - 70) / max(size.height, 1))),
+                                               .init(color: .clear, location: 1)],
+                                       startPoint: .top, endPoint: .bottom)
+                    }
+            }
         }
         .animation(Motion.gentle(reduceMotion), value: model.devices.map(\.id))
+        .animation(Motion.pop(reduceMotion), value: model.devices.isEmpty)
+    }
+
+    private func grid(_ devices: [Peer], scale: CGFloat) -> some View {
+        ScrollView {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 104), spacing: 8)], spacing: 8) {
+                ForEach(devices) { DeviceBubble(peer: $0, scale: scale) }
+            }
+            .padding(12)
+        }
     }
 
     // MARK: Rings
 
-    private func rings(center: CGPoint, rx: CGFloat, ry: CGFloat) -> some View {
+    private func rings(origin c: CGPoint) -> some View {
         let colors = mood.colors
-        let animate = self.animate
-        return TimelineView(.animation(minimumInterval: 1.0 / 24.0, paused: !animate)) { ctx in
-            let t = reduceMotion ? 0 : ctx.date.timeIntervalSinceReferenceDate
+        let scanning = model.scanning
+        // Waves mean "something is happening"; with devices listed and nothing going on, the stage is still.
+        let pulsing = animation.rings
+        let sweeping = animation.rings && scanning
+        return TimelineView(.animation(minimumInterval: 1.0 / 24.0, paused: !pulsing)) { ctx in
+            let t = ctx.date.timeIntervalSinceReferenceDate
             Canvas { gc, size in
-                let c = CGPoint(x: size.width / 2, y: size.height / 2)
+                let ry = max(c.y * 0.9, 1)
+                let rx = min(size.width * 0.46, ry * 1.5)
                 func ellipse(_ f: CGFloat) -> Path {
                     Path(ellipseIn: CGRect(x: c.x - rx * f, y: c.y - ry * f, width: rx * 2 * f, height: ry * 2 * f))
                 }
-                for f in [0.5, 0.78, 1.06] as [CGFloat] {
+                for f in [0.56, 1.0] as [CGFloat] {
                     gc.stroke(ellipse(f), with: .color(colors[0].opacity(0.16)), lineWidth: 1)
                 }
-                guard !reduceMotion else { return }
-                // Pulse waves
-                for k in 0..<3 {
-                    let p = (t / 3 + Double(k) / 3).truncatingRemainder(dividingBy: 1)
-                    let f = 0.15 + p * 1.0
-                    gc.stroke(ellipse(f), with: .color(colors[colors.count > 1 ? k % 2 : 0].opacity(0.32 * (1 - p))),
-                              lineWidth: 1.5)
+                if pulsing {
+                    for k in 0..<3 {
+                        let p = (t / 3 + Double(k) / 3).truncatingRemainder(dividingBy: 1)
+                        gc.stroke(ellipse(0.15 + p * 0.95),
+                                  with: .color(colors[colors.count > 1 ? k % 2 : 0].opacity(0.28 * (1 - p))),
+                                  lineWidth: 1.5)
+                    }
                 }
-                // Rotating sweep
-                let rot = Angle.degrees(t / 6 * 360)
+                guard sweeping else { return }
                 var wedge = Path()
                 wedge.move(to: c)
                 wedge.addArc(center: c, radius: max(rx, ry) * 1.1, startAngle: .degrees(-50), endAngle: .degrees(0),
@@ -79,178 +111,118 @@ struct RadarStage: View {
                 var sweep = gc
                 sweep.translateBy(x: c.x, y: c.y)
                 sweep.scaleBy(x: 1, y: ry / max(rx, 1))
-                sweep.rotate(by: rot)
+                sweep.rotate(by: .degrees(t / 6 * 360))
                 sweep.translateBy(x: -c.x, y: -c.y)
                 sweep.fill(wedge, with: .conicGradient(
                     Gradient(colors: [colors[0].opacity(0), colors[0].opacity(0.22)]),
                     center: c, angle: .degrees(-50)))
             }
-            .allowsHitTesting(false)
         }
+        .allowsHitTesting(false)
         .accessibilityHidden(true)
     }
 
-    // MARK: Center orb
-
-    private var orbAndEmpty: some View {
-        VStack(spacing: 8) {
-            Button { model.showQR = true } label: {
-                VStack(spacing: 6) {
-                    BreathingOrb(mood: mood, breathe: !model.isBusy && animate)
-                    Text(model.deviceName).font(.headline).lineLimit(1)
-                    Text(model.lanIPs.first ?? "Not on a network")
-                        .font(.caption).monospacedDigit().foregroundStyle(.secondary)
-                }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .help("Show my QR code")
-            .accessibilityLabel("This Mac, \(model.deviceName)")
-            .accessibilityHint("Shows your QR code")
-
-            if model.devices.isEmpty {
-                VStack(spacing: 6) {
-                    Text("Looking for nearby devices…").font(.subheadline).foregroundStyle(.secondary)
-                    Text("Open FastDrop on your phone or TV on the same Wi‑Fi.")
-                        .font(.footnote).foregroundStyle(.tertiary).multilineTextAlignment(.center)
-                    HStack {
-                        Button("Scan Network") { model.scanNetwork() }.disabled(model.scanning)
-                        Button("Add by IP") { model.showAddDevice = true }
-                    }
-                    .buttonStyle(.bordered).controlSize(.small)
-                }
-                .padding(.top, 4)
-                .transition(reduceMotion ? .opacity : .scale(scale: 0.9).combined(with: .opacity))
+    /// Opaque everywhere except a soft-edged hole over `hole`.
+    private func ringMask(hole: CGRect?) -> some View {
+        ZStack {
+            Rectangle()
+            if let hole {
+                let area = hole.insetBy(dx: -70, dy: -30)
+                EllipticalGradient(stops: [.init(color: .black, location: 0.68), .init(color: .black.opacity(0), location: 1)])
+                    .frame(width: area.width, height: area.height)
+                    .position(x: area.midX, y: area.midY)
+                    .blendMode(.destinationOut)
             }
         }
-        .animation(Motion.pop(reduceMotion), value: model.devices.isEmpty)
+        .compositingGroup()
+    }
+
+    // MARK: This Mac
+
+    private var thisMac: some View {
+        Button { model.sheet = .qr } label: {
+            VStack(spacing: 3) {
+                MacMarker(mood: mood, breathe: animation.breathing)
+                Text(model.deviceName).font(TypeScale.body.weight(.semibold)).lineLimit(1)
+                Text(model.lanIPs.isEmpty ? "Not on a network" : "This Mac")
+                    .font(TypeScale.meta).foregroundStyle(.secondary).lineLimit(1)
+            }
+            .frame(width: RadarLayout.macSize.width)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(model.lanIPs.first.map { "\($0) · Show my QR code" } ?? "Show my QR code")
+        .accessibilityLabel("This Mac, \(model.deviceName)")
+        .accessibilityValue(model.lanIPs.first ?? "Not on a network")
+        .accessibilityHint("Shows your QR code")
+        .frame(width: RadarLayout.macSize.width, height: RadarLayout.macSize.height)
+    }
+
+    private var emptyState: some View {
+        VStack(spacing: 10) {
+            Text("Looking for devices").font(TypeScale.title)
+            Text("Open FastDrop on your phone or TV on the same Wi‑Fi.")
+                .font(TypeScale.body).foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+            Button("Show QR Code") { model.sheet = .qr }
+                .primaryButton()
+                .controlSize(.large)
+                .padding(.top, 4)
+            HStack(spacing: 18) {
+                Button("Scan Network") { model.scanNetwork() }.disabled(model.scanning)
+                Button("Add by IP") { model.sheet = .addDevice }
+            }
+            .buttonStyle(.link)
+        }
     }
 }
 
+/// Where the empty-state block is, so the rings can fade out behind it.
+private struct EmptyHelpBounds: PreferenceKey {
+    static let defaultValue: Anchor<CGRect>? = nil
+    static func reduce(value: inout Anchor<CGRect>?, nextValue: () -> Anchor<CGRect>?) { value = value ?? nextValue() }
+}
+
+/// When the stage may move: only while the Mac is searching, scanning or transferring. Otherwise it is
+/// still, so an open window costs no CPU.
+struct StageMotion: Equatable {
+    var reduceMotion = false
+    var windowActive = true
+    var busy = false
+    var scanning = false
+    /// No devices yet.
+    var searching = false
+
+    private var allowed: Bool { !reduceMotion && (windowActive || busy) }
+    var rings: Bool { allowed && (busy || scanning || searching) }
+    /// This Mac's marker; during a transfer the progress carries the motion instead.
+    var breathing: Bool { allowed && !busy && (scanning || searching) }
+}
+
+/// This Mac, quieter than the devices around it: a ring, not a filled disc.
+///
 /// Breathing is computed from the clock, not a `repeatForever` animation: a repeating animation
-/// started in onAppear also captures the view's first layout move and swings the orb between the
+/// started in onAppear also captures the view's first layout move and swings the marker between the
 /// window corner and its real position forever.
-private struct BreathingOrb: View {
+private struct MacMarker: View {
     let mood: Mood
     let breathe: Bool
 
     var body: some View {
         TimelineView(.animation(minimumInterval: 1.0 / 15.0, paused: !breathe)) { ctx in
             let t = ctx.date.timeIntervalSinceReferenceDate
-            let s = breathe ? 1 + 0.015 * (1 + sin(t * 2 * .pi / 4.8)) : 1
+            let s = breathe ? 1 + 0.02 * (1 + sin(t * 2 * .pi / 4.8)) : 1
             ZStack {
-                Circle()
-                    .fill(LinearGradient(colors: mood.colors, startPoint: .topLeading, endPoint: .bottomTrailing))
+                Circle().fill(Surface.card)
+                    .shadow(color: mood.colors[0].opacity(0.22), radius: 9, y: 3)
+                Circle().strokeBorder(mood.colors[0].opacity(0.75), lineWidth: 1.5)
                 Image(systemName: "laptopcomputer")
-                    .font(.system(size: 36, weight: .medium))
-                    .foregroundStyle(.white)
+                    .font(.system(size: 21, weight: .medium))
+                    .foregroundStyle(mood.colors[0])
             }
-            .frame(width: 92, height: 92)
-            .shadow(color: mood.colors[0].opacity(0.45), radius: 18, y: 6)
+            .frame(width: 52, height: 52)
             .scaleEffect(s)
         }
-        .frame(width: 92 * 1.03, height: 92 * 1.03)
-    }
-}
-
-// MARK: - Device bubble
-
-private struct DeviceBubble: View {
-    let peer: Peer
-    let scale: CGFloat
-    @Environment(AppModel.self) private var model
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var hovering = false
-    @State private var targeted = false
-
-    private var isLive: Bool { model.live?.peerID == peer.id && model.live?.state == .running }
-    private var selected: Bool { model.selectedIDs.contains(peer.id) }
-    private var isPending: Bool { model.pending?.peer.id == peer.id }
-
-    var body: some View {
-        Button {
-            // With devices ticked (or ⌘-click) a click selects; otherwise it sends.
-            if !model.selectedIDs.isEmpty || NSEvent.modifierFlags.contains(.command) { model.toggleSelected(peer) }
-            else { model.tap(peer) }
-        } label: {
-            VStack(spacing: 6) {
-                avatar
-                Text(targeted ? "Drop to send" : peer.name)
-                    .font(.callout.weight(.semibold)).lineLimit(1).truncationMode(.tail)
-                    .frame(maxWidth: 120)
-                Text(peer.ip).font(.caption2.monospaced()).foregroundStyle(.secondary)
-            }
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .scaleEffect((targeted ? 1.18 : (hovering ? 1.07 : 1)) * scale)
-        .animation(Motion.snappy(reduceMotion), value: hovering)
-        .animation(Motion.bouncy(reduceMotion), value: targeted)
-        .onHover { hovering = $0 }
-        .dropDestination(for: URL.self) { urls, _ in
-            return model.send(to: peer, urls: urls)
-        } isTargeted: { targeted = $0 }
-        .contextMenu {
-            Button("Send Files…") { model.chooseFiles(thenSendTo: peer) }
-            Button("Send Text…") { model.composeText(for: peer) }.disabled(peer.v < 2)
-            Button("Send Clipboard") { model.sendClipboard(to: peer) }.disabled(peer.v < 2)
-            Divider()
-            Button(selected ? "Deselect" : "Select for Sending to Several") { model.toggleSelected(peer) }
-            Button("Copy IP Address") { model.copyIP(peer) }
-            if peer.manual { Button("Forget Device") { model.forget(peer) } }
-        }
-        .help("Send to \(peer.name)")
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Send to \(peer.name)")
-        .accessibilityValue("\(DeviceGlyph.label(forType: peer.type)), \(peer.ip)")
-        .accessibilityHint("Drop files here or click to choose files")
-        .accessibilityValue(selected ? "Selected" : "")
-        .accessibilityAddTraits(.isButton)
-    }
-
-    private var avatar: some View {
-        ZStack {
-            Circle().fill(Palette.gradient(forDeviceType: peer.type))
-            Image(systemName: DeviceGlyph.symbol(forType: peer.type))
-                .font(.system(size: 26, weight: .medium)).foregroundStyle(.white)
-            if targeted {
-                Circle().strokeBorder(.white, lineWidth: 3)
-            }
-            if selected {
-                Circle().strokeBorder(.white, lineWidth: 3)
-                Image(systemName: "checkmark.circle.fill")
-                    .font(.title3).symbolRenderingMode(.palette).foregroundStyle(.white, Palette.blue)
-                    .offset(x: 24, y: -24)
-                    .transition(.scale.combined(with: .opacity))
-            }
-            if isLive, let live = model.live {
-                Circle().trim(from: 0, to: live.fraction)
-                    .stroke(.white, style: StrokeStyle(lineWidth: 4, lineCap: .round))
-                    .rotationEffect(.degrees(-90)).padding(-6)
-                    .animation(Motion.gentle(reduceMotion), value: live.fraction)
-            } else if isPending {
-                PendingRing(reduceMotion: reduceMotion)
-            }
-        }
-        .frame(width: 64, height: 64)
-        .shadow(color: .black.opacity(hovering || targeted ? 0.35 : 0.18), radius: hovering || targeted ? 14 : 6, y: 4)
-    }
-}
-
-private struct PendingRing: View {
-    let reduceMotion: Bool
-
-    var body: some View {
-        if reduceMotion {
-            Circle().stroke(.white.opacity(0.9), style: StrokeStyle(lineWidth: 3, dash: [4, 5])).padding(-6)
-        } else {
-            TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { ctx in
-                let t = ctx.date.timeIntervalSinceReferenceDate
-                Circle().trim(from: 0, to: 0.3)
-                    .stroke(.white, style: StrokeStyle(lineWidth: 4, lineCap: .round))
-                    .rotationEffect(.degrees(t.truncatingRemainder(dividingBy: 1) * 360))
-                    .padding(-6)
-            }
-        }
+        .frame(width: 56, height: 56)
     }
 }

@@ -64,15 +64,13 @@ struct QRCodeView: View {
                     NSPasteboard.general.setString(url, forType: .string)
                     model.showToast("Link copied", .success)
                 } label: { Label("Copy Link", systemImage: "doc.on.doc") }
-                Button("Add Device…") {
-                    model.showQR = false
-                    model.showAddDevice = true
-                }
+                Button("Add Device…") { model.sheet = .addDevice }
+                Button("Done") { model.sheet = nil }.keyboardShortcut(.cancelAction)
             }
             .controlSize(.regular)
         }
         .padding(20)
-        .frame(width: 300)
+        .frame(width: 320)
         .onAppear { refresh(url) }
         .onChange(of: url) { _, new in refresh(new) }
     }
@@ -121,8 +119,7 @@ struct AddDeviceView: View {
             }
             Divider()
             Button {
-                model.showAddDevice = false
-                model.showScanner = true
+                model.sheet = .scanner
             } label: { Label("Scan the phone's QR with the camera", systemImage: "qrcode.viewfinder") }
                 .disabled(running)
             Text("Not on the same Wi‑Fi? The Mac joins the phone's own direct link, like Quick Share.")
@@ -134,8 +131,12 @@ struct AddDeviceView: View {
                     .disabled(model.scanning || running)
                 if model.scanning { ProgressView().controlSize(.small) }
             }
-            Text("Finds FastDrop on every address of your Wi‑Fi.")
-                .font(.footnote).foregroundStyle(.secondary)
+            HStack(alignment: .firstTextBaseline) {
+                Text("Finds FastDrop on every address of your Wi‑Fi.")
+                    .font(.footnote).foregroundStyle(.secondary)
+                Spacer(minLength: 8)
+                Button("Done") { model.sheet = nil }.keyboardShortcut(.cancelAction)
+            }
         }
         .padding(16)
         .frame(width: 320)
@@ -152,10 +153,11 @@ struct AddDeviceView: View {
         Task {
             let result = await model.addDevice(input)
             running = false
+            let stillOpen = model.sheet?.id == MainSheet.addDevice.id
             if let result {
                 error = result
-                if !model.showAddDevice { model.showToast(result, .error) }   // popover closed meanwhile
-            } else { model.showAddDevice = false }
+                if !stillOpen { model.showToast(result, .error) }   // sheet closed meanwhile
+            } else if stillOpen { model.sheet = nil }
         }
     }
 }
@@ -200,7 +202,7 @@ private struct HistoryRow: View {
             icon.frame(width: 32, height: 32)
             VStack(alignment: .leading, spacing: 2) {
                 Text(item.name).lineLimit(1).truncationMode(.middle)
-                Text("\(item.outgoing ? "to" : "from") \(item.peer) · \(item.text != nil ? "text" : Fmt.bytes(item.size)) · \(item.date.formatted(.relative(presentation: .named)))")
+                Text("\(item.outgoing ? "to" : "from") \(item.peer) · \(item.text != nil || item.isPrivate == true ? "text" : Fmt.bytes(item.size)) · \(item.date.formatted(.relative(presentation: .named)))")
                     .font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
             Spacer(minLength: 4)
@@ -253,64 +255,5 @@ private struct HistoryRow: View {
     private func open() {
         if let u = fileURL, exists { NSWorkspace.shared.open(u) }
         else if let t = item.text { model.openLink(t) }
-    }
-}
-
-/// "Send Text": a message or link, or the clipboard, to one device.
-struct TextComposer: View {
-    let target: TextTarget
-    @Environment(AppModel.self) private var model
-    @Environment(\.dismiss) private var dismiss
-    @State private var text = ""
-    @State private var peerID = ""
-    @FocusState private var focused: Bool
-
-    private var capable: [Peer] { model.devices.filter { $0.v >= 2 } }
-    private var peer: Peer? { capable.first { $0.id == peerID } }
-    private var count: Int { text.unicodeScalars.count }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Send text or a link").font(.headline)
-            if capable.isEmpty {
-                Text("No nearby device supports text yet. Update FastDrop on the other device to 2.1 or newer.")
-                    .font(.callout).foregroundStyle(.secondary)
-            } else {
-                Picker("To", selection: $peerID) {
-                    ForEach(capable) { Text($0.name).tag($0.id) }
-                }
-            }
-            TextEditor(text: $text)
-                .font(.body)
-                .focused($focused)
-                .frame(minHeight: 120)
-                .scrollContentBackground(.hidden)
-                .padding(6)
-                .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.primary.opacity(0.06)))
-                .accessibilityLabel("Text to send")
-            HStack {
-                Button { text = NSPasteboard.general.string(forType: .string) ?? text } label: {
-                    Label("Paste Clipboard", systemImage: "doc.on.clipboard")
-                }
-                Text("\(count.formatted()) / \(Spec.maxText.formatted())")
-                    .font(.caption).monospacedDigit()
-                    .foregroundStyle(count > Spec.maxText ? Palette.danger : .secondary)
-                Spacer()
-                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
-                Button("Send") {
-                    if let p = peer { model.sendText(text, to: p) }
-                    dismiss()
-                }
-                .buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
-                .disabled(peer == nil || text.isEmpty || count > Spec.maxText)
-            }
-        }
-        .padding(20)
-        .frame(width: 420)
-        .onAppear {
-            text = target.initial
-            peerID = target.peer.flatMap { p in capable.contains { $0.id == p.id } ? p.id : nil } ?? capable.first?.id ?? ""
-            focused = true
-        }
     }
 }

@@ -131,6 +131,24 @@ struct MenuBarContent: View {
         return "Ready · \(n) \(n == 1 ? "device" : "devices") nearby"
     }
 
+    @ViewBuilder private var sendClipboardItems: some View {
+        let peers = ClipboardAction.ordered(model.devices, recent: model.recentPeerIDs)
+        if peers.count > 1 {
+            Menu("Send Clipboard to") {
+                ForEach(peers) { peer in Button(peer.name) { sendClipboard(to: peer) } }
+            }
+        } else if let peer = peers.first {
+            Button("Send Clipboard to \(peer.name)") { sendClipboard(to: peer) }
+        } else {
+            Button("Send Clipboard") {}.disabled(true)
+        }
+    }
+
+    private func sendClipboard(to peer: Peer) {
+        model.showMainWindow()   // progress and the confirmation code are there
+        model.sendClipboard(to: peer)
+    }
+
     var body: some View {
         Text(status)
         Divider()
@@ -139,6 +157,7 @@ struct MenuBarContent: View {
             model.showMainWindow()   // the tray lives in the main window
             model.chooseFiles()
         }
+        sendClipboardItems
         Button("Open Received Folder") { model.openSaveFolder() }
         Divider()
         // SettingsLink from a menu-bar menu can open Settings behind other apps; activate first.

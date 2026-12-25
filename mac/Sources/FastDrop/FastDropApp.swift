@@ -45,14 +45,14 @@ struct FastDropCommands: Commands {
                 .disabled(model.picked.isEmpty)
         }
         CommandMenu("Devices") {
-            // These open popovers/sheets in the main window, so make sure it's there first.
-            Button("Show My QR Code") { model.showMainWindow(); model.showQR.toggle() }
+            // These open sheets in the main window, so make sure it's there first.
+            Button("Show My QR Code") { model.showMainWindow(); model.sheet = model.sheet?.id == MainSheet.qr.id ? nil : .qr }
                 .keyboardShortcut("k", modifiers: [.command, .shift])
                 .disabled(model.offer != nil)
-            Button("Scan Phone's QR Code…") { model.showMainWindow(); model.showScanner = true }
+            Button("Scan Phone's QR Code…") { model.showMainWindow(); model.sheet = .scanner }
                 .keyboardShortcut("j", modifiers: [.command, .shift])
                 .disabled(model.offer != nil || model.joining != nil)
-            Button("Add Device by IP…") { model.showMainWindow(); model.showAddDevice = true }
+            Button("Add Device by IP…") { model.showMainWindow(); model.sheet = .addDevice }
                 .keyboardShortcut("n", modifiers: [.command, .shift])
                 .disabled(model.offer != nil)
             Button("Scan Network") { model.scanNetwork() }
@@ -82,7 +82,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             NSApp.servicesProvider = ServicesProvider.shared
             NSUpdateDynamicServices()
             MenuBarDrop.shared.start()
+            PasteMonitor.install()
         }
+        #if DEBUG
+        if DebugHooks.value("FASTDROP_APPEARANCE") == "dark" { NSApp.appearance = NSAppearance(named: .darkAqua) }
+        // Screenshot runs must not take the focus away from whoever is using the Mac.
+        if DebugHooks.value("FASTDROP_BACKGROUND") != nil { return }
+        #endif
         NSApp.activate()
     }
 

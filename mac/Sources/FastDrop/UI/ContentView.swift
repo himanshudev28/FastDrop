@@ -28,9 +28,9 @@ struct ContentView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 // The transfer card floats over this spot; hide the tray so it can't peek out or take clicks.
                 let cardShown = model.pending != nil || model.live != nil
-                BottomTray(dropTargeted: windowDropTargeted)
+                Dock(dropTargeted: windowDropTargeted)
                     .padding(.horizontal, 20)
-                    .padding(.bottom, 18)
+                    .padding(.bottom, 16)
                     .opacity(cardShown ? 0 : 1)
                     .allowsHitTesting(!cardShown)
                     .accessibilityHidden(cardShown)
@@ -83,33 +83,30 @@ struct ContentView: View {
             withAnimation(Motion.snappy(reduceMotion)) { windowDropTargeted = t }
         }
         .navigationTitle("FastDrop")
-        .navigationSubtitle(subtitle)
+        .navigationSubtitle(model.listenError ?? "")
         .toolbar { toolbar }
         .toolbarBackground(.hidden, for: .windowToolbar)
         .inspector(isPresented: $model.showHistory) {
             HistoryView()
                 .inspectorColumnWidth(min: 260, ideal: 300, max: 420)
         }
-        .sheet(item: $model.composing) { target in
-            TextComposer(target: target)
-        }
-        .sheet(isPresented: $model.showScanner) {
-            QRScannerView(onCode: { model.connect(scanned: $0) }, onCancel: { model.showScanner = false })
+        .sheet(item: $model.sheet) { sheet in
+            switch sheet {
+            case .qr: QRCodeView()
+            case .addDevice: AddDeviceView()
+            case .scanner: QRScannerView(onCode: { model.connect(scanned: $0) }, onCancel: { model.sheet = nil })
+            case .compose(let target): TextComposer(target: target)
+            }
         }
         .background(WindowTracker { model.mainWindow = $0 })
+        .debugHooks()
         .onAppear { model.openMainWindow = { [openWindow] in openWindow(id: "main") } }
-    }
-
-    private var subtitle: String {
-        if let e = model.listenError { return e }
-        if let ip = model.lanIPs.first { return "\(model.deviceName) · \(ip)" }
-        return "\(model.deviceName) · not on a network"
     }
 
     @ToolbarContentBuilder
     private var toolbar: some ToolbarContent {
-        @Bindable var model = model
         ToolbarItemGroup(placement: .primaryAction) {
+            // While an offer waits for an answer, nothing else should open on top of it.
             let offerUp = model.offer != nil
             Button { model.chooseFiles() } label: {
                 Label("Add Files", systemImage: "plus")
@@ -120,61 +117,30 @@ struct ContentView: View {
             Button { model.composeText() } label: {
                 Label("Send Text", systemImage: "text.bubble")
             }
-            .help("Send a text or link to a device, or the clipboard")
-            .disabled(offerUp || model.devices.isEmpty)
-
-            Button { model.showScanner = true } label: {
-                Label("Scan Phone's QR", systemImage: "qrcode.viewfinder")
-            }
-            .help("Scan the QR on your phone. Works even when you're not on the same Wi‑Fi (⇧⌘J)")
-            .disabled(model.joining != nil || offerUp)
-
-            Button { model.showAddDevice.toggle() } label: {
-                Label("Add Device", systemImage: "network")
-            }
-            .help("Connect to a device by IP address or fastdrop:// link")
+            .help("Send a text or link to a device")
             .disabled(offerUp)
-            .popover(isPresented: $model.showAddDevice, arrowEdge: .bottom) { AddDeviceView() }
 
-            Button { model.scanNetwork() } label: {
-                Label("Scan Network", systemImage: "dot.radiowaves.left.and.right")
-                    .symbolEffect(.variableColor.iterative, isActive: model.scanning)
+            Menu {
+                Button("My QR Code", systemImage: "qrcode") { model.sheet = .qr }
+                Button("Scan Phone's QR", systemImage: "qrcode.viewfinder") { model.sheet = .scanner }
+                    .disabled(model.joining != nil)
+                Button("Add by IP", systemImage: "network") { model.sheet = .addDevice }
+                Divider()
+                Button("Scan Network", systemImage: "dot.radiowaves.left.and.right") { model.scanNetwork() }
+                    .disabled(model.scanning)
+            } label: {
+                Label("Connect", systemImage: "antenna.radiowaves.left.and.right")
+                    .symbolEffect(.pulse, isActive: model.scanning && !reduceMotion)
             }
-            .disabled(model.scanning || offerUp)
-            .help("Look for FastDrop on every address of this network (⌘R)")
-
-            Button { model.showQR.toggle() } label: {
-                Label("My QR Code", systemImage: "qrcode")
-            }
-            .help("Show a QR code phones can scan to find this Mac")
-            .popover(isPresented: $model.showQR, arrowEdge: .bottom) { QRCodeView() }
+            .help("Connect a phone or TV")
+            .accessibilityLabel("Connect")
+            .disabled(offerUp)
 
             Button { model.showHistory.toggle() } label: {
                 Label("History", systemImage: "clock.arrow.circlepath")
             }
             .help("Recent transfers")
         }
-        // While an offer waits for an answer, nothing else should open on top of it.
-    }
-}
-
-/// Shown while the Mac switches its Wi‑Fi to a phone's direct link.
-private struct JoiningPill: View {
-    let ssid: String
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    var body: some View {
-        HStack(spacing: 10) {
-            Image(systemName: "wifi")
-                .symbolEffect(.variableColor.iterative, isActive: !reduceMotion)
-                .foregroundStyle(Palette.recvA)
-            Text("Joining “\(ssid)”…").font(.callout.weight(.medium))
-            ProgressView().controlSize(.small)
-        }
-        .padding(.horizontal, 16).padding(.vertical, 10)
-        .background(.thickMaterial, in: Capsule())
-        .shadow(color: .black.opacity(0.15), radius: 10, y: 4)
-        .accessibilityElement(children: .combine)
     }
 }
 

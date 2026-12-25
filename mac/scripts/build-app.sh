@@ -2,6 +2,7 @@
 # Builds FastDrop.app into ./build/ .
 #   scripts/build-app.sh            release build
 #   scripts/build-app.sh --install  also copy to /Applications and relaunch
+#   FASTDROP_CONFIG=debug scripts/build-app.sh   debug bundle (screenshot switches, see UI/DebugHooks.swift)
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -12,11 +13,14 @@ IDENTITY="${FASTDROP_SIGN_IDENTITY:-FastDrop Dev}"
 # with just the Command Line Tools too (a single "--arch arm64 --arch x86_64" build needs Xcode's xcbuild).
 # FASTDROP_ARCHS="arm64" makes a single-architecture build.
 ARCHS="${FASTDROP_ARCHS:-arm64 x86_64}"
+CONFIG="${FASTDROP_CONFIG:-release}"
+[[ "$CONFIG" == release || "$CONFIG" == debug ]] || { echo "FASTDROP_CONFIG must be release or debug" >&2; exit 1; }
+[[ "$CONFIG" == release || "${1:-}" != "--install" ]] || { echo "Only release builds are installed" >&2; exit 1; }
 SLICES=()
 for arch in $ARCHS; do
-    echo "▸ Compiling (release, $arch)…"
-    swift build -c release --product FastDrop --triple "$arch-apple-macosx"
-    SLICES+=("$(swift build -c release --triple "$arch-apple-macosx" --show-bin-path)/FastDrop")
+    echo "▸ Compiling ($CONFIG, $arch)…"
+    swift build -c "$CONFIG" --product FastDrop --triple "$arch-apple-macosx"
+    SLICES+=("$(swift build -c "$CONFIG" --triple "$arch-apple-macosx" --show-bin-path)/FastDrop")
 done
 mkdir -p build
 if [[ ${#SLICES[@]} -gt 1 ]]; then

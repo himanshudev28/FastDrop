@@ -39,6 +39,20 @@ struct TextTarget: Identifiable {
     var initial = ""
 }
 
+/// The one sheet the main window can show.
+enum MainSheet: Identifiable {
+    case qr, addDevice, scanner, compose(TextTarget)
+
+    var id: String {
+        switch self {
+        case .qr: return "qr"
+        case .addDevice: return "addDevice"
+        case .scanner: return "scanner"
+        case .compose(let t): return t.id.uuidString
+        }
+    }
+}
+
 /// A sampled view of the running transfer, refreshed ~10×/s while it runs.
 struct LiveTransfer: Equatable {
     let transfer: Transfer
@@ -69,6 +83,7 @@ struct HistoryItem: Codable, Identifiable, Hashable {
     let outgoing: Bool
     let date: Date
     var text: String? = nil   // text / link transfers (name is a short preview)
+    var isPrivate: Bool? = nil   // private text: sent, but not kept
 }
 
 struct Toast: Identifiable, Equatable {
@@ -103,7 +118,9 @@ final class AppModel {
     private(set) var trustedDevices: [TrustedDevice] = []
     /// Devices ticked for a multi-device send.
     private(set) var selectedIDs: Set<String> = []
-    var composing: TextTarget?
+    var sheet: MainSheet?
+    /// Devices sent to, last used first (max 8): the order of the "Send" menus.
+    private(set) var recentPeerIDs: [String] = []
     private(set) var batchStatus: String?
     private(set) var history: [HistoryItem] = []
     private(set) var toast: Toast?
@@ -112,12 +129,9 @@ final class AppModel {
     private(set) var scanning = false
     /// SSID the Mac is switching to for a phone's direct link (shown while it happens).
     private(set) var joining: String?
-    var showScanner = false
     /// Bumped on each successful transfer; drives the celebration burst.
     private(set) var celebrations = 0
     var showHistory = false
-    var showQR = false
-    var showAddDevice = false
 
     /// Set by the main window so offers can bring it back after it was closed.
     @ObservationIgnored var openMainWindow: (() -> Void)?
@@ -130,9 +144,13 @@ final class AppModel {
 
     // MARK: core
 
+    let clipboard: ClipboardStore
     let identity: Identity
     let gate = Gate()
-    private let defaults = UserDefaults.standard
+    private let defaults: UserDefaults
+    private let supportFolder: URL
+    /// Runs a send to its end and returns the error, if any. Replaced by tests, so nothing goes on the network.
+    @ObservationIgnored var runJob: @Sendable (SendJob) -> String? = { $0.run() }
     private let config = SharedConfig()
     private var receiver: Receiver!
     private var discovery: Discovery!
@@ -140,6 +158,7 @@ final class AppModel {
     private var job: SendJob?
     private var lastItems: [URL] = []
     private var lastText: String?
+    private var lastSensitive = false
     private var batch: Batch?
     private let stores = Stores.shared
     private var lastPeer: Peer?
@@ -148,8 +167,12 @@ final class AppModel {
     private var activity: NSObjectProtocol?
     private var started = false
 
-    private init() {
-        let d = UserDefaults.standard
+    /// The app uses `shared`; tests make their own with a throwaway suite, folder and pasteboard.
+    init(defaults d: UserDefaults = .standard, supportFolder: URL = AppModel.defaultSupportFolder,
+         pasteboard: NSPasteboard = .general) {
+        self.defaults = d
+        self.supportFolder = supportFolder
+        clipboard = ClipboardStore(pasteboard: pasteboard)
         var id = d.string(forKey: "deviceID") ?? ""
         if id.isEmpty {
             id = String(UUID().uuidString.replacingOccurrences(of: "-", with: "").prefix(16)).lowercased()
@@ -171,13 +194,15 @@ final class AppModel {
         showMenuBarIcon = d.object(forKey: "showMenuBarIcon") as? Bool ?? true
         config.acceptMode = mode
         config.saveFolder = saveFolder
-        history = Self.loadHistory()
+        history = Self.loadHistory(from: supportFolder)
+        recentPeerIDs = d.stringArray(forKey: "recentPeerIDs") ?? d.string(forKey: "recentPeerID").map { [$0] } ?? []
         trustedDevices = Stores.shared.trust.list()
     }
 
     func start() {
         guard !started else { return }
         started = true
+        ClipboardFiles.wipe()   // left over from a crash or a force quit
         // Permissions: notifications are asked for on first launch; `--setup-permissions` also asks for
         // the camera now (one-time setup) instead of on the first QR scan.
         let perms = Permissions.shared
@@ -216,6 +241,9 @@ final class AppModel {
         discovery.start()
 
         lanIPs = Net.lanIPs()
+        #if DEBUG
+        applyDebugHooks()
+        #endif
         Timer.scheduledTimer(withTimeInterval: 2.5, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.housekeeping() }
         }
@@ -225,7 +253,30 @@ final class AppModel {
         discovery?.bye()
         live?.transfer.cancel()
         job?.cancel()
+        ClipboardFiles.wipe()
     }
+
+    #if DEBUG
+    /// Layout testing without real devices: `FASTDROP_FAKE_PEERS=n` adds n entries that don't exist
+    /// (documentation addresses, so nothing can be sent to them). The second one is a pre-2.1 peer.
+    private func applyDebugHooks() {
+        if DebugHooks.value("FASTDROP_FAKE_OFFLINE") != nil { lanIPs = [] }
+        if let folder = DebugHooks.value("FASTDROP_FAKE_FILES") {
+            let urls = (try? FileManager.default.contentsOfDirectory(at: URL(fileURLWithPath: folder),
+                                                                    includingPropertiesForKeys: nil)) ?? []
+            addFiles(urls.sorted { $0.lastPathComponent < $1.lastPathComponent })
+        }
+        guard let n = DebugHooks.value("FASTDROP_FAKE_PEERS").flatMap(Int.init), n > 0 else { return }
+        let samples = [("Pixel 8", "phone"), ("Old Galaxy", "phone"), ("Living Room TV", "tv"), ("Studio PC", "pc"),
+                       ("Priya's Phone", "phone"), ("Work Laptop", "laptop"), ("Bedroom TV", "tv"), ("Tablet", "phone"),
+                       ("A device with a very long name indeed", "phone")]
+        for i in 0..<min(n, 40) {
+            let s = samples[i % samples.count]
+            seen(Peer(id: "fake-\(i)", name: i < samples.count ? s.0 : "\(s.0) \(i)", type: s.1,
+                      ip: "192.0.2.\(i + 1)", port: Proto.port, manual: true, v: i == 1 ? 1 : 2))
+        }
+    }
+    #endif
 
     // MARK: derived
 
@@ -264,6 +315,9 @@ final class AppModel {
         let stale = devices.filter { !$0.manual && now.timeIntervalSince(lastSeen[$0.id] ?? .distantPast) > 10 }.map(\.id)
         if !stale.isEmpty { withAnimation(Motion.pop) { devices.removeAll { stale.contains($0.id) } } }
         let ips = Net.lanIPs()
+        #if DEBUG
+        if DebugHooks.value("FASTDROP_FAKE_OFFLINE") != nil { return }
+        #endif
         if ips != lanIPs {
             lanIPs = ips
             discovery.nudge()   // just joined a network: let the others see us now
@@ -337,8 +391,7 @@ final class AppModel {
 
     /// Code scanned by the camera: connect, and report problems as a toast.
     func connect(scanned code: String) {
-        showScanner = false
-        showAddDevice = false
+        sheet = nil
         Task {
             if let err = await addDevice(code) { showToast(err, .error) }
         }
@@ -398,13 +451,13 @@ final class AppModel {
 
     /// Sends files (or, with `text`, a text/link) to one device.
     @discardableResult
-    func send(to peer: Peer, urls: [URL], text: String? = nil) -> Bool {
+    func send(to peer: Peer, urls: [URL], text: String? = nil, sensitive: Bool = false) -> Bool {
         guard offer == nil else { showToast("Answer the incoming offer first", .info); return false }
         guard pending == nil, live?.state != .running else { showToast("A transfer is already running", .info); return false }
         let items = text == nil ? SendItem.expand(urls) : []
         guard text != nil || !items.isEmpty else { showToast("Nothing to send in that selection", .error); return false }
-        lastItems = urls; lastPeer = peer; lastText = text
-        defaults.set(peer.id, forKey: "recentPeerID")
+        lastItems = urls; lastPeer = peer; lastText = text; lastSensitive = sensitive
+        remember(peer)
         let job = SendJob(peer: peer, items: items, text: text, identity: identity, gate: gate, streams: streams)
         job.useCRC = verifyCRC
         self.job = job
@@ -418,8 +471,9 @@ final class AppModel {
         job.onStart = { [weak self] t in
             DispatchQueue.main.async { self?.began(t, peerID: peer.id) }
         }
+        let run = runJob
         Thread.detachNewThread { [weak self] in
-            let err = job.run()
+            let err = run(job)
             DispatchQueue.main.async {
                 guard let self, self.job === job else { return }
                 self.job = nil
@@ -436,23 +490,26 @@ final class AppModel {
     func retry() {
         guard let p = lastPeer, !lastItems.isEmpty || lastText != nil else { return }
         let peer = devices.first { $0.id == p.id } ?? p
-        send(to: peer, urls: lastItems, text: lastText)   // same items + device: the receiver resumes where it stopped
+        send(to: peer, urls: lastItems, text: lastText, sensitive: lastSensitive)   // same items + device: the receiver resumes where it stopped
     }
 
-    func sendClipboard(to peer: Peer) {
-        guard let t = NSPasteboard.general.string(forType: .string), !t.isEmpty else {
-            showToast("The clipboard has no text", .info); return
-        }
-        sendText(t, to: peer)
+    /// True when the send started. `sensitive` text is sent but not kept in History.
+    @discardableResult
+    func sendText(_ text: String, to peer: Peer, sensitive: Bool = false) -> Bool {
+        guard text.unicodeScalars.count <= Spec.maxText else { showToast("That text is too long (max 100,000 characters)", .error); return false }
+        if peer.v < 2 { showToast("\(peer.name) needs FastDrop 2.1 or newer to receive text", .error); return false }
+        return send(to: peer, urls: [], text: text, sensitive: sensitive)
     }
 
-    func sendText(_ text: String, to peer: Peer) {
-        guard text.unicodeScalars.count <= Spec.maxText else { showToast("That text is too long (max 100,000 characters)", .error); return }
-        if peer.v < 2 { showToast("\(peer.name) needs FastDrop 2.1 or newer to receive text", .error); return }
-        send(to: peer, urls: [], text: text)
+    /// Fake devices from the screenshot switches must never end up in the saved "last used" lists.
+    private func remember(_ peer: Peer) {
+        guard !peer.id.hasPrefix("fake-") else { return }
+        defaults.set(peer.id, forKey: "recentPeerID")
+        recentPeerIDs = Array(([peer.id] + recentPeerIDs.filter { $0 != peer.id }).prefix(8))
+        defaults.set(recentPeerIDs, forKey: "recentPeerIDs")
     }
 
-    func composeText(for peer: Peer? = nil, initial: String = "") { composing = TextTarget(peer: peer, initial: initial) }
+    func composeText(for peer: Peer? = nil, initial: String = "") { sheet = .compose(TextTarget(peer: peer, initial: initial)) }
 
     /// The device used for the last send, if it is online right now (for one-click sends from Services).
     var recentOnlinePeer: Peer? {
@@ -544,6 +601,7 @@ final class AppModel {
         guard let b = batch else { return }
         batch = nil; batchStatus = nil
         let n = b.peers.count
+        if b.sent == n { ClipboardFiles.delete(among: b.urls) }   // otherwise kept for Retry
         showToast("Sent to \(b.sent) of \(n) device\(n == 1 ? "" : "s")", b.sent == n ? .success : (b.sent == 0 ? .error : .info))
     }
 
@@ -617,13 +675,16 @@ final class AppModel {
         }
     }
 
-    private func finished(_ l: LiveTransfer) {
+    func finished(_ l: LiveTransfer) {
         let t = l.transfer
         switch l.state {
         case .done:
             celebrations += 1
             if t.outgoing {
-                if t.isText, let text = lastText {
+                if t.isText, lastSensitive {
+                    record(HistoryItem(name: "Private text", size: 0, path: nil, peer: t.peerName,
+                                       outgoing: true, date: Date(), isPrivate: true))
+                } else if t.isText, let text = lastText {
                     record(HistoryItem(name: Self.preview(text), size: Int64(text.utf8.count), path: nil, peer: t.peerName,
                                        outgoing: true, date: Date(), text: text))
                 } else {
@@ -632,6 +693,7 @@ final class AppModel {
                     let label = t.fileCount == 1 ? (t.names.first ?? "1 file") : "\(sent) file\(sent == 1 ? "" : "s")"
                     record(HistoryItem(name: label, size: t.total, path: nil, peer: t.peerName, outgoing: true, date: Date()))
                     withAnimation(Motion.pop) { picked.removeAll { lastItems.contains($0.url) } }
+                    if batch == nil { ClipboardFiles.delete(among: lastItems) }
                 }
             } else {
                 if revealWhenDone { NSWorkspace.shared.activateFileViewerSelecting([saveFolder]) }
@@ -655,11 +717,8 @@ final class AppModel {
     // MARK: receiving
 
     private func presentOffer(_ o: IncomingOffer) {
-        // Nothing may sit on top of the Accept card: close the scanner sheet and popovers.
-        showScanner = false
-        showAddDevice = false
-        showQR = false
-        composing = nil
+        // Nothing may sit on top of the Accept card: close whatever sheet is up.
+        sheet = nil
         withAnimation(Motion.pop) { offer = o }
         let wasActive = NSApp.isActive
         showMainWindow()
@@ -727,8 +786,8 @@ final class AppModel {
     }
 
     func copyText(_ text: String) {
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(text, forType: .string)
+        clipboard.pasteboard.clearContents()
+        clipboard.pasteboard.setString(text, forType: .string)
         showToast("Copied", .success)
     }
 
@@ -763,24 +822,33 @@ final class AppModel {
 
     nonisolated private static let historyQueue = DispatchQueue(label: "fastdrop.history", qos: .utility)
 
-    nonisolated private static var historyURL: URL {
-        let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+    nonisolated static var defaultSupportFolder: URL {
+        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("FastDrop", isDirectory: true)
-        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        return dir.appendingPathComponent("history.json")
     }
 
-    private static func loadHistory() -> [HistoryItem] {
-        guard let d = try? Data(contentsOf: historyURL) else { return [] }
+    nonisolated private static func historyURL(in folder: URL) -> URL {
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        return folder.appendingPathComponent("history.json")
+    }
+
+    private static func loadHistory(from folder: URL) -> [HistoryItem] {
+        guard let d = try? Data(contentsOf: historyURL(in: folder)) else { return [] }
         return (try? JSONDecoder().decode([HistoryItem].self, from: d)) ?? []
     }
 
     private func saveHistory() {
         let snapshot = history
+        let folder = supportFolder
         Self.historyQueue.async {
-            if let d = try? JSONEncoder().encode(snapshot) { try? d.write(to: Self.historyURL, options: .atomic) }
+            if let d = try? JSONEncoder().encode(snapshot) {
+                try? d.write(to: Self.historyURL(in: folder), options: .atomic)
+            }
         }
     }
+
+    /// Waits for queued history writes (tests).
+    nonisolated static func flushHistory() { historyQueue.sync {} }
 
     // MARK: feedback
 

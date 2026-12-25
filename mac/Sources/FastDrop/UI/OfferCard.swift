@@ -5,8 +5,6 @@ struct OfferCard: View {
     let offer: IncomingOffer
     @Environment(AppModel.self) private var model
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-    @Environment(\.colorScheme) private var scheme
     @State private var appeared = false
     @State private var totalWindow: Double = 1
     @State private var alwaysAccept = false
@@ -51,13 +49,7 @@ struct OfferCard: View {
         }
         .padding(24)
         .frame(width: 420)
-        .background {
-            let shape = RoundedRectangle(cornerRadius: 24, style: .continuous)
-            if reduceTransparency { shape.fill(Color(nsColor: .windowBackgroundColor)) } else { shape.fill(.thickMaterial) }
-        }
-        .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous)
-            .strokeBorder(scheme == .dark ? Color.white.opacity(0.08) : Color.black.opacity(0.06), lineWidth: 1))
-        .shadow(color: .black.opacity(0.25), radius: 30, y: 14)
+        .card(radius: Surface.overlayRadius, elevation: .modal, thick: true)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(offer.text != nil ? "\(offer.from) wants to send you text, code \(offer.code)"
                                 : "\(offer.from) wants to send you \(offer.files.count) files, \(Fmt.bytes(offer.total)), code \(offer.code)")
@@ -71,13 +63,13 @@ struct OfferCard: View {
         ZStack {
             if !reduceMotion {
                 PhaseAnimator([false, true]) { grown in
-                    Circle().stroke(Palette.colors(forDeviceType: offer.fromType)[0].opacity(grown ? 0 : 0.5), lineWidth: 3)
+                    Circle().stroke(Palette.violet.opacity(grown ? 0 : 0.5), lineWidth: 3)
                         .frame(width: 72, height: 72)
                         .scaleEffect(grown ? 1.7 : 1)
                 } animation: { grown in grown ? .easeOut(duration: 1.6) : nil }   // grow out, snap back
             }
-            Circle().fill(Palette.gradient(forDeviceType: offer.fromType)).frame(width: 72, height: 72)
-                .shadow(color: Palette.colors(forDeviceType: offer.fromType)[0].opacity(0.4), radius: 12, y: 4)
+            Circle().fill(Palette.avatar).frame(width: 72, height: 72)
+                .shadow(color: Palette.violet.opacity(0.4), radius: 12, y: 4)
             Image(systemName: DeviceGlyph.symbol(forType: offer.fromType))
                 .font(.system(size: 30, weight: .medium)).foregroundStyle(.white)
         }
@@ -92,7 +84,7 @@ struct OfferCard: View {
             .font(.callout).lineLimit(5).multilineTextAlignment(.leading)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(12)
-            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.primary.opacity(0.06)))
+            .background(RoundedRectangle(cornerRadius: Surface.innerRadius, style: .continuous).fill(Surface.inset))
             .accessibilityLabel("Text: \(text.prefix(200))")
     }
 
@@ -117,7 +109,7 @@ struct OfferCard: View {
             }
         }
         .padding(.vertical, 4)
-        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.primary.opacity(0.06)))
+        .background(RoundedRectangle(cornerRadius: Surface.innerRadius, style: .continuous).fill(Surface.inset))
     }
 
     private var countdown: some View {

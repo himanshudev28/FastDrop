@@ -21,8 +21,8 @@ android {
         targetSdk = 35
         manifestPlaceholders["localNetworkPermission"] =
             if (targetSdk!! >= 37) "android.permission.ACCESS_LOCAL_NETWORK" else "android.permission.INTERNET"
-        versionCode = 7
-        versionName = "2.4"
+        versionCode = 8
+        versionName = "2.5"
     }
 
     // CI (GitHub Actions) passes a keystore through these env vars. Locally they're unset,

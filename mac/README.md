@@ -15,7 +15,7 @@ A native SwiftUI Mac app that sends and receives files with **FastDrop for Andro
   - Drop files on the Dock icon to add them.
   - Keyboard shortcuts: ⌘O to add files, ⌘R to scan the network, ⇧⌘K to show the QR code, ⌘. to cancel.
 - **Protocol 2 (FastDrop 2.1),** still compatible with 2.0 phones and TVs:
-  - Send a text, link or the clipboard to a device (right-click it, or the *Send Text* toolbar button). Received text lands in History with Copy and Open.
+  - Send a text, link or the clipboard to a device: what you copied shows at the bottom of the window with a **Send** button, ⌘V works in the window, and the menu bar has *Send Clipboard to…*. Received text lands in History with Copy and Open.
   - A 4-digit confirmation code on both screens for first-time senders.
   - **Trusted devices:** tick *Always accept from …* once. Auto-accept is *Ask every time*, *Trusted devices* (default) or *Everyone*, and the trusted list is in Settings.
   - **Resume:** an interrupted transfer continues where it stopped when you press Retry or send again. Partials are hidden `.name.….fdpart` files, pruned after 7 days.
