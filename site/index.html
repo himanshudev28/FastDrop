@@ -1,0 +1,616 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>FastDrop — Offline file sharing for Android, TV, Mac &amp; browsers</title>
+  <meta name="description" content="Fast, offline file sharing between Android phones, Android TVs, Macs, PCs and any browser. Wi-Fi Direct, QR pairing, parallel TCP streams, no cloud.">
+  <meta property="og:title" content="FastDrop — Offline file sharing">
+  <meta property="og:description" content="Up to 46 MB/s over local Wi-Fi or 5 GHz hotspot. Android, Android TV, Mac, CLI and browser share with zero accounts.">
+  <meta name="theme-color" content="#FF5A1F">
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Schibsted+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="scroll-ruler" aria-hidden="true">
+    <div class="scroll-ruler-fill" id="scrollRuler"></div>
+  </div>
+
+  <header class="site-header" id="siteHeader">
+    <div class="header-inner">
+      <a class="brand" href="#top" aria-label="FastDrop home">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 108 108" width="28" height="28">
+            <rect width="108" height="108" rx="22" fill="#FF5A1F"/>
+            <g fill="#DA4F1D">
+              <circle cx="37" cy="28.5" r="3.4"/><circle cx="45.5" cy="28.5" r="3.4"/><circle cx="62.5" cy="28.5" r="3.4"/><circle cx="71" cy="28.5" r="3.4"/>
+              <circle cx="37" cy="37" r="3.4"/><circle cx="45.5" cy="37" r="3.4"/><circle cx="62.5" cy="37" r="3.4"/><circle cx="71" cy="37" r="3.4"/>
+              <circle cx="37" cy="45.5" r="3.4"/><circle cx="45.5" cy="45.5" r="3.4"/><circle cx="62.5" cy="45.5" r="3.4"/><circle cx="71" cy="45.5" r="3.4"/>
+              <circle cx="37" cy="54" r="3.4"/><circle cx="45.5" cy="54" r="3.4"/><circle cx="62.5" cy="54" r="3.4"/><circle cx="71" cy="54" r="3.4"/>
+              <circle cx="45.5" cy="62.5" r="3.4"/><circle cx="62.5" cy="62.5" r="3.4"/>
+              <circle cx="37" cy="71" r="3.4"/><circle cx="71" cy="71" r="3.4"/>
+              <circle cx="37" cy="79.5" r="3.4"/><circle cx="45.5" cy="79.5" r="3.4"/><circle cx="62.5" cy="79.5" r="3.4"/><circle cx="71" cy="79.5" r="3.4"/>
+            </g>
+            <g fill="#161513">
+              <circle cx="54" cy="28.5" r="3.4"/><circle cx="54" cy="37" r="3.4"/><circle cx="54" cy="45.5" r="3.4"/><circle cx="54" cy="54" r="3.4"/>
+              <circle cx="37" cy="62.5" r="3.4"/><circle cx="54" cy="62.5" r="3.4"/><circle cx="71" cy="62.5" r="3.4"/>
+              <circle cx="45.5" cy="71" r="3.4"/><circle cx="54" cy="71" r="3.4"/><circle cx="62.5" cy="71" r="3.4"/>
+              <circle cx="54" cy="79.5" r="3.4"/>
+            </g>
+          </svg>
+        </span>
+        <span class="brand-name">FastDrop</span>
+      </a>
+
+      <nav class="header-nav" aria-label="Primary">
+        <a href="#transfer">Transfer</a>
+        <a href="#connect">Connect</a>
+        <a href="#signal">Signal</a>
+        <a href="#platforms">Install</a>
+      </nav>
+
+      <div class="header-actions">
+        <button class="theme-toggle" id="themeToggle" type="button" aria-label="Toggle dark mode">
+          <svg class="icon-moon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square">
+            <path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/>
+          </svg>
+          <svg class="icon-sun" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square">
+            <circle cx="12" cy="12" r="4"/>
+            <path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>
+          </svg>
+        </button>
+        <a class="btn-header" href="https://github.com/himanshudev28/FastDrop" target="_blank" rel="noopener">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true">
+            <path d="M12 .5C5.65.5.5 5.65.5 12c0 5.09 3.29 9.4 7.86 10.92.58.11.79-.25.79-.55v-2.16c-3.2.7-3.88-1.36-3.88-1.36-.52-1.33-1.28-1.69-1.28-1.69-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.76 2.7 1.25 3.36.96.1-.75.4-1.25.73-1.54-2.55-.29-5.24-1.28-5.24-5.68 0-1.26.45-2.28 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.77 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.83 1.19 3.09 0 4.41-2.69 5.39-5.25 5.67.41.36.78 1.06.78 2.13v3.16c0 .31.21.67.8.55A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5z"/>
+          </svg>
+          <span>GitHub</span>
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <main id="top">
+    <!-- HERO -->
+    <section class="hero">
+      <div class="container hero-grid">
+        <div class="hero-copy">
+          <h1>Move files across the room. Not the internet.</h1>
+          <p class="hero-lead">
+            Offline file sharing between Android phones, Android TVs, Macs, PCs and any browser.
+            Open it on both devices and tap. No cloud, no account, no waiting.
+          </p>
+
+          <div class="hero-cta-row">
+            <a class="btn btn-send" href="https://github.com/himanshudev28/FastDrop/releases/download/v2.5/FastDrop-v2.5.apk">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" aria-hidden="true">
+                <path d="M12 3v13M7 11l5 5 5-5M4 20h16"/>
+              </svg>
+              <span>Download Android APK</span>
+              <span class="btn-meta mono">414 KB</span>
+            </a>
+            <a class="btn btn-receive" href="https://github.com/himanshudev28/FastDrop/releases/download/v2.5/FastDrop-mac.dmg">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" aria-hidden="true">
+                <rect x="3" y="4" width="18" height="12"/>
+                <path d="M8 20h8M12 16v4"/>
+              </svg>
+              <span>Mac App</span>
+              <span class="btn-meta mono">2.3 MB</span>
+            </a>
+          </div>
+
+          <div class="hero-facts">
+            <span class="status-led" aria-hidden="true"></span>
+            <span class="mono">v2.5</span>
+            <span class="fact-sep" aria-hidden="true">·</span>
+            <span>MIT Licensed</span>
+            <span class="fact-sep" aria-hidden="true">·</span>
+            <span>Android 5.0+ &amp; macOS 14+</span>
+            <span class="fact-sep" aria-hidden="true">·</span>
+            <a class="fact-link" href="https://github.com/himanshudev28/FastDrop/releases/latest">All release files</a>
+          </div>
+
+          <!-- Interactive mini dot-matrix hero readout -->
+          <div class="hero-readout-panel state-send" id="heroReadoutPanel" role="region" aria-label="Interactive transfer speed readout">
+            <div class="readout-top">
+              <div class="readout-state-btns" role="group" aria-label="Preview readout mode">
+                <button type="button" class="chip-mode active" data-hero-mode="send">Send</button>
+                <button type="button" class="chip-mode" data-hero-mode="receive">Receive</button>
+                <button type="button" class="chip-mode" data-hero-mode="done">Done</button>
+              </div>
+              <span class="readout-tag mono" id="heroReadoutTag">5 GHz · 4 streams</span>
+            </div>
+            <div class="readout-body">
+              <canvas id="heroMatrix" width="380" height="84" aria-label="46.2 megabytes per second"></canvas>
+              <div class="readout-unit-col">
+                <span class="readout-unit" id="heroUnit">MB/s</span>
+                <span class="readout-sub mono" id="heroSub">Phone → Mac</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="hero-device-stage">
+          <div class="device-frame" id="heroPhone">
+            <div class="device-bezel">
+              <img src="assets/screenshot.png" alt="FastDrop Android app home screen showing Quick send tiles, Nearby device scan, Scan a code, Share with any device, and Receive and Send buttons">
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- RULED PORT BAR -->
+    <section class="ports-strip" aria-label="Quick specifications">
+      <div class="container ports-grid">
+        <div class="port-spec">
+          <span class="port-idx mono">01</span>
+          <div>
+            <strong>46 MB/s</strong>
+            <span>Phone to Mac over 5 GHz hotspot</span>
+          </div>
+        </div>
+        <div class="port-spec">
+          <span class="port-idx mono">02</span>
+          <div>
+            <strong>414 KB</strong>
+            <span>Tiny APK, 1 library (ZXing)</span>
+          </div>
+        </div>
+        <div class="port-spec">
+          <span class="port-idx mono">03</span>
+          <div>
+            <strong>4 parallel streams</strong>
+            <span>Plain TCP, zero-copy sendfile()</span>
+          </div>
+        </div>
+        <div class="port-spec">
+          <span class="port-idx mono">04</span>
+          <div>
+            <strong>Android 5.0+</strong>
+            <span>Phones, TVs, Mac, CLI &amp; browsers</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- PINNED SCROLL SEQUENCE: WATCH A TRANSFER HAPPEN -->
+    <section class="transfer-chapter" id="transfer" aria-label="Interactive scroll sequence of a FastDrop transfer">
+      <div class="transfer-sticky">
+        <div class="container transfer-inner">
+          <div class="transfer-head">
+            <div>
+              <h2>Every byte moves in the open.</h2>
+              <p class="section-lead">Scroll to drive a live transfer across four parallel TCP lanes—including what happens when Wi-Fi drops at 63%.</p>
+            </div>
+            <div class="phase-pills" role="group" aria-label="Jump to transfer phase">
+              <button type="button" class="phase-pill active" data-phase="0">1. Stream</button>
+              <button type="button" class="phase-pill" data-phase="1">2. Drop</button>
+              <button type="button" class="phase-pill" data-phase="2">3. Resume</button>
+              <button type="button" class="phase-pill" data-phase="3">4. Verified</button>
+            </div>
+          </div>
+
+          <div class="transfer-panel state-send" id="scrollPanel">
+            <div class="tp-bar">
+              <div class="tp-endpoints">
+                <span class="plate plate-phone" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><rect x="6" y="3" width="12" height="18" rx="1"/><path d="M10 18h4"/></svg>
+                </span>
+                <span class="tp-name">Himanshu's S21 FE</span>
+                <svg class="tp-arrow" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 12h16M14 6l6 6-6 6"/></svg>
+                <span class="plate plate-mac" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="12"/><path d="M2 19h20"/></svg>
+                </span>
+                <span class="tp-name">MacBook Pro</span>
+              </div>
+              <span class="tp-status mono" id="tpStatus">Sending · 4 TCP streams · 53530</span>
+            </div>
+
+            <div class="tp-matrix-row">
+              <canvas id="scrollMatrix" width="440" height="96" aria-label="Live transfer speed"></canvas>
+              <div class="tp-right">
+                <div class="tp-percent mono" id="tpPercent">18 %</div>
+                <div class="tp-meta mono" id="tpMeta">MB/s · 224 MB / 1.24 GB</div>
+              </div>
+            </div>
+
+            <!-- 4 Parallel TCP lanes -->
+            <div class="lanes" id="tcpLanes" aria-label="Four parallel TCP byte streams">
+              <div class="lane-row">
+                <span class="lane-label mono">TCP 01</span>
+                <div class="lane-track"><div class="lane-fill" data-lane="0"></div><div class="lane-resume-mark"></div></div>
+                <span class="lane-state mono" data-lane-txt="0">0 MB</span>
+              </div>
+              <div class="lane-row">
+                <span class="lane-label mono">TCP 02</span>
+                <div class="lane-track"><div class="lane-fill" data-lane="1"></div><div class="lane-resume-mark"></div></div>
+                <span class="lane-state mono" data-lane-txt="1">0 MB</span>
+              </div>
+              <div class="lane-row">
+                <span class="lane-label mono">TCP 03</span>
+                <div class="lane-track"><div class="lane-fill" data-lane="2"></div><div class="lane-resume-mark"></div></div>
+                <span class="lane-state mono" data-lane-txt="2">0 MB</span>
+              </div>
+              <div class="lane-row">
+                <span class="lane-label mono">TCP 04</span>
+                <div class="lane-track"><div class="lane-fill" data-lane="3"></div><div class="lane-resume-mark"></div></div>
+                <span class="lane-state mono" data-lane-txt="3">0 MB</span>
+              </div>
+            </div>
+
+            <div class="tp-footer">
+              <p class="tp-caption" id="tpCaption">Plain TCP with large socket buffers keeps weak TV CPUs from stalling behind TLS overhead.</p>
+              <div class="tp-progress-meter" aria-hidden="true">
+                <div class="tp-progress-bar" id="tpProgressBar"></div>
+                <div class="tp-progress-resume" id="tpProgressResume"></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="scroll-hint mono" id="scrollHint">
+            <span class="scan-ticks" aria-hidden="true"><span></span><span></span><span></span></span>
+            <span>Scroll to advance · or select a phase above</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SIGNAL COLOR-CODE INTERACTIVE SECTION -->
+    <section class="section" id="signal">
+      <div class="container">
+        <div class="section-head">
+          <h2>Six flat colours. One job each.</h2>
+          <p class="section-lead">Inspired by hardware instruments, FastDrop gives every colour a single meaning across phones, TVs and Macs. Tap a key to inspect its role.</p>
+        </div>
+
+        <div class="signal-keys" role="tablist" aria-label="Signal color jobs">
+          <button type="button" class="sig-key active" role="tab" aria-selected="true" data-sig="send" style="--key-bg:#FF5A1F;--key-fg:#161513">
+            <span class="sig-key-name">Send</span>
+            <span class="sig-key-hex mono">#FF5A1F</span>
+          </button>
+          <button type="button" class="sig-key" role="tab" aria-selected="false" data-sig="receive" style="--key-bg:#2E3BFF;--key-fg:#FFFFFF">
+            <span class="sig-key-name">Receive</span>
+            <span class="sig-key-hex mono">#2E3BFF</span>
+          </button>
+          <button type="button" class="sig-key" role="tab" aria-selected="false" data-sig="web" style="--key-bg:#FFC21A;--key-fg:#161513">
+            <span class="sig-key-name">Browser</span>
+            <span class="sig-key-hex mono">#FFC21A</span>
+          </button>
+          <button type="button" class="sig-key" role="tab" aria-selected="false" data-sig="text" style="--key-bg:#FF5FA2;--key-fg:#161513">
+            <span class="sig-key-name">Text &amp; Music</span>
+            <span class="sig-key-hex mono">#FF5FA2</span>
+          </button>
+          <button type="button" class="sig-key" role="tab" aria-selected="false" data-sig="ok" style="--key-bg:#1FAE52;--key-fg:#161513">
+            <span class="sig-key-name">Done</span>
+            <span class="sig-key-hex mono">#1FAE52</span>
+          </button>
+          <button type="button" class="sig-key" role="tab" aria-selected="false" data-sig="danger" style="--key-bg:#D7192F;--key-fg:#FFFFFF">
+            <span class="sig-key-name">Retry</span>
+            <span class="sig-key-hex mono">#D7192F</span>
+          </button>
+        </div>
+
+        <div class="sig-detail" id="sigDetail">
+          <div class="sig-detail-swatch" id="sigSwatch" style="background:#FF5A1F;color:#161513">
+            <span class="sig-detail-word" id="sigWord">Send</span>
+            <span class="mono" id="sigContrast">AA 5.9:1 on #161513</span>
+          </div>
+          <div class="sig-detail-copy">
+            <h3 id="sigTitle">Outgoing transfers and selection</h3>
+            <p id="sigDesc">Marks the Send dock button, selected device ports, multi-send targets, and the dot-matrix panel while bytes leave your device. Orange never identifies a device type so it can never be mistaken for incoming.</p>
+            <div class="sig-uses" id="sigUses">
+              <span>Dock Send button</span>
+              <span>Selected ports</span>
+              <span>Sending panel</span>
+              <span>Waiting for accept code</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- INTERACTIVE PAIRING & CONFIRMATION CODE -->
+    <section class="section section-ruled" id="connect">
+      <div class="container">
+        <div class="section-head">
+          <h2>Four ways to link—zero routers required.</h2>
+          <p class="section-lead">On the same Wi-Fi, devices discover each other in seconds. Without a router, FastDrop builds its own direct link or turns into a temporary web server.</p>
+        </div>
+
+        <div class="connect-grid">
+          <div class="connect-modes" role="tablist" aria-label="Connection methods">
+            <button type="button" class="connect-tab active" role="tab" aria-selected="true" data-conn="lan">
+              <span class="plate plate-mac" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12.5a11 11 0 0 1 14 0M8.5 16a6 6 0 0 1 7 0M12 19.5h.01"/></svg>
+              </span>
+              <span class="ct-text">
+                <strong>Same Wi-Fi</strong>
+                <span>Multicast, broadcast &amp; subnet scan</span>
+              </span>
+            </button>
+            <button type="button" class="connect-tab" role="tab" aria-selected="false" data-conn="direct">
+              <span class="plate plate-phone" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v18M5 10l7-7 7 7M5 14l7 7 7-7"/></svg>
+              </span>
+              <span class="ct-text">
+                <strong>Wi-Fi Direct (offline)</strong>
+                <span>5 GHz group matched to current channel</span>
+              </span>
+            </button>
+            <button type="button" class="connect-tab" role="tab" aria-selected="false" data-conn="tv">
+              <span class="plate plate-tv" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="13"/><path d="M8 21h8"/></svg>
+              </span>
+              <span class="ct-text">
+                <strong>TV without a camera</strong>
+                <span>TV shows QR; phone scans &amp; joins</span>
+              </span>
+            </button>
+            <button type="button" class="connect-tab" role="tab" aria-selected="false" data-conn="browser">
+              <span class="plate plate-web" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>
+              </span>
+              <span class="ct-text">
+                <strong>Share with any device</strong>
+                <span>Built-in web server for iPhone or PC</span>
+              </span>
+            </button>
+          </div>
+
+          <div class="connect-stage">
+            <div class="topo-canvas" id="topoDiagram">
+              <div class="topo-node" id="topoA">
+                <span class="plate plate-phone" id="topoAPlate" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2"><rect x="6" y="3" width="12" height="18"/><path d="M10 18h4"/></svg>
+                </span>
+                <strong id="topoATitle">Sender phone</strong>
+                <span class="mono" id="topoASub">192.168.31.53</span>
+              </div>
+              <div class="topo-link">
+                <span class="topo-badge mono" id="topoBadge">UDP 53531 → TCP 53530</span>
+                <div class="topo-wire">
+                  <span class="topo-pulse"></span>
+                </div>
+              </div>
+              <div class="topo-node" id="topoB">
+                <span class="plate plate-mac" id="topoBPlate" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="12"/><path d="M2 19h20"/></svg>
+                </span>
+                <strong id="topoBTitle">MacBook / TV / Phone</strong>
+                <span class="mono" id="topoBSub">192.168.31.20</span>
+              </div>
+            </div>
+
+            <p class="topo-desc" id="topoDesc">
+              Devices announce themselves over local multicast and broadcast. If a router drops discovery packets, FastDrop falls back to a fast subnet scan or manual IP.
+            </p>
+
+            <!-- Live 4-digit confirmation code matrix -->
+            <div class="code-box">
+              <div class="code-box-info">
+                <strong>4-digit confirmation code</strong>
+                <span>First-time senders display a matching code on both screens. Tick "Always accept" once to pair with an HMAC trust key.</span>
+                <button type="button" class="btn-outline-sm" id="regenCodeBtn">Generate sample code</button>
+              </div>
+              <div class="code-panel">
+                <canvas id="codeMatrix" width="212" height="62" aria-label="4-digit confirmation code 4 8 2 7"></canvas>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- MEASURED SPEED BARS -->
+    <section class="section section-dark" id="speed">
+      <div class="container">
+        <div class="section-head">
+          <h2>Measured throughput.</h2>
+          <p class="section-lead">Benchmarked on a Galaxy S21 FE with 4 parallel plain-TCP streams. Use 5 GHz Wi-Fi or hotspot for full speed.</p>
+        </div>
+
+        <div class="speed-bars" id="speedBars">
+          <div class="speed-row" data-speed-pct="100">
+            <div class="speed-meta">
+              <strong>Phone → Mac</strong>
+              <span class="mono">5 GHz hotspot · 4 streams</span>
+            </div>
+            <div class="speed-track">
+              <div class="speed-fill fill-send"></div>
+            </div>
+            <div class="speed-val mono">~46 MB/s</div>
+          </div>
+
+          <div class="speed-row" data-speed-pct="76">
+            <div class="speed-meta">
+              <strong>Mac → Phone</strong>
+              <span class="mono">5 GHz hotspot · zero-copy sendfile()</span>
+            </div>
+            <div class="speed-track">
+              <div class="speed-fill fill-receive"></div>
+            </div>
+            <div class="speed-val mono">~35 MB/s</div>
+          </div>
+
+          <div class="speed-row" data-speed-pct="24">
+            <div class="speed-meta">
+              <strong>2.4 GHz Wi-Fi</strong>
+              <span class="mono">Typical 2.4 GHz radio ceiling</span>
+            </div>
+            <div class="speed-track">
+              <div class="speed-fill fill-web"></div>
+            </div>
+            <div class="speed-val mono">~11 MB/s</div>
+          </div>
+        </div>
+
+        <div class="security-strip">
+          <div class="sec-item">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="#1FAE52" stroke-width="2" stroke-linecap="square" aria-hidden="true"><path d="M12 3l8 4v5c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7l8-4z"/><path d="M9 12l2 2 4-4"/></svg>
+            <div>
+              <strong>Trusted device HMAC</strong>
+              <span>Offers from saved peers are HMAC-signed so another device can't impersonate one you trust.</span>
+            </div>
+          </div>
+          <div class="sec-item">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="#FF5A1F" stroke-width="2" stroke-linecap="square" aria-hidden="true"><path d="M4 12a8 8 0 0 1 13.7-5.7L20 8M20 4v4h-4M20 12a8 8 0 0 1-13.7 5.7L4 16M4 20v-4h4"/></svg>
+            <div>
+              <strong>Optional CRC32 verify</strong>
+              <span>Off by default to keep transfers fast. Turn on per-chunk verification anytime in Settings.</span>
+            </div>
+          </div>
+          <div class="sec-item">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="#FFC21A" stroke-width="2" stroke-linecap="square" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/></svg>
+            <div>
+              <strong>Plain TCP by design</strong>
+              <span>Unencrypted for maximum TV speed. Use FastDrop on networks you trust—not public Wi-Fi.</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- PLATFORMS & INSTALL -->
+    <section class="section" id="platforms">
+      <div class="container">
+        <div class="section-head">
+          <h2>Install on everything you own.</h2>
+          <p class="section-lead">All platforms speak Protocol 2—compatible across phones, Android TVs, Apple silicon &amp; Intel Macs, Windows and Linux.</p>
+        </div>
+
+        <div class="plat-tabs" role="tablist" aria-label="Platforms">
+          <button type="button" class="plat-tab active" role="tab" aria-selected="true" data-plat="android">Android &amp; TV</button>
+          <button type="button" class="plat-tab" role="tab" aria-selected="false" data-plat="mac">Mac v2.5</button>
+          <button type="button" class="plat-tab" role="tab" aria-selected="false" data-plat="cli">Windows / Linux CLI</button>
+          <button type="button" class="plat-tab" role="tab" aria-selected="false" data-plat="web">Any browser</button>
+        </div>
+
+        <div class="plat-body">
+          <div class="plat-pane active" data-pane="android">
+            <div class="plat-copy">
+              <h3>Android phones &amp; Android TV</h3>
+              <p>Built with pure Android framework views and zero AndroidX bloat. Full D-pad navigation, built-in file browser, Quick Settings tile, Direct Share targets, and a home-screen widget.</p>
+              <ul class="feat-list">
+                <li>Runs back to Android 5.0 (minSdk 21) · targets Android 15</li>
+                <li>Send apps, photos, videos, music, folders, text &amp; links</li>
+                <li>Share FastDrop APK offline to a friend via QR code</li>
+              </ul>
+              <div class="plat-actions">
+                <a class="btn btn-send" href="https://github.com/himanshudev28/FastDrop/releases/download/v2.5/FastDrop-v2.5.apk">
+                  <span>Download FastDrop-v2.5.apk</span>
+                  <span class="btn-meta mono">414 KB</span>
+                </a>
+                <a class="btn btn-outline" href="https://github.com/himanshudev28/FastDrop/releases/download/v2.5/FastDrop-v2.5.apk.sha256">SHA-256</a>
+              </div>
+            </div>
+            <div class="cmd-card">
+              <div class="cmd-head">
+                <span class="mono">adb install</span>
+                <button type="button" class="copy-btn" data-copy="adb install FastDrop-v2.5.apk">Copy</button>
+              </div>
+              <pre><code>adb install FastDrop-v2.5.apk</code></pre>
+            </div>
+          </div>
+
+          <div class="plat-pane" data-pane="mac">
+            <div class="plat-copy">
+              <h3>Native SwiftUI Mac app</h3>
+              <p>New in v2.5: see what you copied right at the bottom of the window with a one-click Send button, press ⌘V anywhere to send clipboard items, and see nearby devices in an arc above your Mac.</p>
+              <ul class="feat-list">
+                <li>Apple silicon &amp; Intel · macOS 14 or newer</li>
+                <li>Menu bar drop target, Finder Services &amp; History inspector</li>
+                <li>Password-manager private items are never previewed or sent</li>
+              </ul>
+              <div class="plat-actions">
+                <a class="btn btn-receive" href="https://github.com/himanshudev28/FastDrop/releases/download/v2.5/FastDrop-mac.dmg">
+                  <span>Download FastDrop-mac.dmg</span>
+                  <span class="btn-meta mono">2.3 MB</span>
+                </a>
+                <a class="btn btn-outline" href="https://github.com/himanshudev28/FastDrop/releases/download/v2.5/FastDrop-mac.zip">ZIP (2.3 MB)</a>
+              </div>
+            </div>
+            <div class="cmd-card">
+              <div class="cmd-head">
+                <span class="mono">First launch (ad-hoc signed)</span>
+                <button type="button" class="copy-btn" data-copy="xattr -dr com.apple.quarantine /Applications/FastDrop.app">Copy</button>
+              </div>
+              <pre><code># Right-click → Open, or clear quarantine:
+xattr -dr com.apple.quarantine /Applications/FastDrop.app</code></pre>
+            </div>
+          </div>
+
+          <div class="plat-pane" data-pane="cli">
+            <div class="plat-copy">
+              <h3>Single-file Python CLI</h3>
+              <p>Windows, Linux and macOS command-line client using only the Python 3.8+ standard library. Zero pip installs. Send files, folders, clipboard text, or act as a receiver on your LAN.</p>
+              <ul class="feat-list">
+                <li>Resume interrupted transfers with hidden <code>.fdpart</code> files</li>
+                <li>Optional <code>--crc</code> per-chunk CRC32 verification</li>
+                <li>Sanitized filenames so nothing writes outside <code>--dir</code></li>
+              </ul>
+              <div class="plat-actions">
+                <a class="btn btn-ok" href="https://github.com/himanshudev28/FastDrop/blob/main/tools/fastdrop.py" target="_blank" rel="noopener">View fastdrop.py</a>
+                <a class="btn btn-outline" href="https://github.com/himanshudev28/FastDrop/blob/main/tools/README.md" target="_blank" rel="noopener">CLI guide</a>
+              </div>
+            </div>
+            <div class="cmd-card">
+              <div class="cmd-head">
+                <span class="mono">tools/fastdrop.py</span>
+                <button type="button" class="copy-btn" data-copy='python3 tools/fastdrop.py scan&#10;python3 tools/fastdrop.py send "Pixel 8" photo.jpg --streams 4&#10;python3 tools/fastdrop.py recv --dir ~/Downloads/FastDrop'>Copy</button>
+              </div>
+              <pre><code>python3 tools/fastdrop.py scan
+python3 tools/fastdrop.py send "Pixel 8" photo.jpg --streams 4
+python3 tools/fastdrop.py send "Pixel 8" --clipboard
+python3 tools/fastdrop.py recv --dir ~/Downloads/FastDrop</code></pre>
+            </div>
+          </div>
+
+          <div class="plat-pane" data-pane="web">
+            <div class="plat-copy">
+              <h3>Share with any browser</h3>
+              <p>Sending to an iPhone, Chromebook, or friend without the app? Tap <strong>Share with any device</strong> in FastDrop. Your phone becomes a tiny local web server they open in Safari or Chrome.</p>
+              <ul class="feat-list">
+                <li>QR 1 connects them to the phone's Wi-Fi network</li>
+                <li>QR 2 opens the local browser upload &amp; download page</li>
+                <li>Live counters inside FastDrop while they grab files</li>
+              </ul>
+              <div class="plat-actions">
+                <a class="btn btn-web" href="https://github.com/himanshudev28/FastDrop/blob/main/docs/PROTOCOL.md" target="_blank" rel="noopener">Read Protocol 2 spec</a>
+              </div>
+            </div>
+            <div class="cmd-card">
+              <div class="cmd-head">
+                <span class="mono">Browser flow</span>
+              </div>
+              <pre><code>1. Tap "Share with any device" (yellow plate)
+2. Friend scans Wi-Fi QR code
+3. Friend scans URL QR code
+4. Download or upload directly in browser</code></pre>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <div class="footer-brand">
+        <strong>FastDrop</strong>
+        <span>Offline local file sharing · MIT License</span>
+      </div>
+      <div class="footer-links">
+        <a href="https://github.com/himanshudev28/FastDrop" target="_blank" rel="noopener">Source</a>
+        <a href="https://github.com/himanshudev28/FastDrop/releases/latest" target="_blank" rel="noopener">Releases</a>
+        <a href="https://github.com/himanshudev28/FastDrop/blob/main/docs/PROTOCOL.md" target="_blank" rel="noopener">Protocol</a>
+        <a href="https://himanshudev28.github.io/kharcha/" target="_blank" rel="noopener">Kharcha</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>

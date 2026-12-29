@@ -6,6 +6,8 @@
 
 No internet. No accounts. No cloud. Just open it on both devices and tap.
 
+**[🌐 Website](https://himanshudev28.github.io/FastDrop/)** · **[⬇️ Latest Release](https://github.com/himanshudev28/FastDrop/releases/latest)**
+
 [![Platform](https://img.shields.io/badge/platform-Android%20%7C%20Android%20TV%20%7C%20Mac%20%7C%20Windows%20%2F%20Linux%20CLI-3DDC84?logo=android&logoColor=white)](#-install)
 [![Kotlin](https://img.shields.io/badge/Kotlin-2.1-7F52FF?logo=kotlin&logoColor=white)](https://kotlinlang.org)
 [![Target SDK](https://img.shields.io/badge/targetSdk-35-informational)](#-notes)
