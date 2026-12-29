@@ -124,7 +124,8 @@ flowchart LR
 
 ---
 
-## 🛠 Build from source
+<details>
+<summary><b>Build from source & releasing</b></summary>
 
 **Requirements:** JDK 17 and the Android SDK (compileSdk 36).
 
@@ -144,6 +145,9 @@ The APK is written to `app/build/outputs/apk/release/app-release.apk`.
 [`.github/workflows/release.yml`](.github/workflows/release.yml) builds the APK and publishes it to **Releases** with a SHA‑256 checksum and auto‑generated notes.
 
 ```bash
+
+</details>
+
 # 1. bump versionCode / versionName in app/build.gradle.kts (e.g. 2.1)
 git commit -am "Release 2.1"
 git tag v2.1            # tag must match versionName
@@ -154,15 +158,20 @@ Signing comes from repository secrets: `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `
 
 ---
 
-## 🔐 Security
+<details>
+<summary><b>Security details</b></summary>
 
 - **Transfers aren't encrypted, by design.** FastDrop uses plain TCP so weak TV processors don't become the bottleneck.
 - **Trusted devices** use a pairing key. Offers from a trusted sender are HMAC‑signed, so a device can't pretend to be one you trust. New senders always get a prompt with a 4‑digit confirmation code. You can remove a trusted device at any time in Settings.
 - **Use FastDrop on networks you trust.** Avoid public Wi‑Fi. Details are in [`docs/PROTOCOL.md`](docs/PROTOCOL.md).
 
+</details>
+
+
 ---
 
-## 🧪 Test from a Mac or PC
+<details>
+<summary><b>Test from a Mac or PC</b></summary>
 
 [`tools/fdtest.py`](tools/fdtest.py) speaks the same protocol. It uses only the Python standard library.
 
@@ -172,9 +181,13 @@ python3 tools/fdtest.py send  <phone-ip> file1 file2 --streams 4 # send files
 python3 tools/fdtest.py recv  --auto                             # your computer shows up as a device in the app
 ```
 
+</details>
+
+
 ---
 
-## 🗂 Project structure
+<details>
+<summary><b>Project structure</b></summary>
 
 ```
 app/src/main/java/com/fastdrop/app/
@@ -195,6 +208,9 @@ tools/fdtest.py            # desktop protocol test client
 docs/                      # PROTOCOL.md, DESIGN.md, release notes
 ```
 
+</details>
+
+
 ## 🧰 Tech stack
 
 - **Kotlin** with Android framework views. No AndroidX and no Jetpack, which keeps the APK tiny and old TVs supported.
@@ -203,7 +219,8 @@ docs/                      # PROTOCOL.md, DESIGN.md, release notes
 
 ---
 
-## 📝 Notes
+<details>
+<summary><b>Notes</b></summary>
 
 - **Permissions are asked only when needed:**
   - Nearby Wi‑Fi devices (or Location on Android 12 and older) for Wi‑Fi Direct.
@@ -212,6 +229,9 @@ docs/                      # PROTOCOL.md, DESIGN.md, release notes
   - "Install unknown apps" for installing received APKs.
 - **Targets Android 15 (API 35).** Before targeting Android 17, add the new local‑network permission request.
 - **Status:** same‑network discovery and transfers have been verified on a real device, with matching file hashes. Wi‑Fi Direct between two phones and D‑pad use on a physical TV still need real‑device testing. Bug reports are welcome!
+
+</details>
+
 
 ## 🤝 Contributing
 
